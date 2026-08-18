@@ -22,6 +22,14 @@ class TjrRadioError(Exception):
     exit_code = ExitCode.INTERNAL
 
 
+class UsageError(TjrRadioError):
+    exit_code = ExitCode.USAGE
+
+
+class ConfirmationRequiredError(TjrRadioError):
+    exit_code = ExitCode.CONFIRMATION_REQUIRED
+
+
 class StorageError(TjrRadioError):
     exit_code = ExitCode.INTERNAL
 
