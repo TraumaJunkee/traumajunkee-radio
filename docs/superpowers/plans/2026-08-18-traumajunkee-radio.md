@@ -6,7 +6,7 @@
 shorter command alias. The macOS CLI saves single YouTube videos or livestreams
 as named stations and controls one detached mpv audio player.
 
-**Architecture:** A standard-library Python package separates persistent station storage, yt-dlp source handling, mpv IPC playback, station use cases, and terminal presentation. A local Homebrew tap installs the package and declares `python@3.14`, `fzf`, `yt-dlp`, and `mpv` as direct dependencies.
+**Architecture:** A standard-library Python package separates persistent station storage, yt-dlp source handling, mpv IPC playback, station use cases, and terminal presentation. A local Homebrew tap installs the package and declares `python@3.14`, `fzf`, `yt-dlp`, `mpv`, and `node` as direct dependencies. Node supports yt-dlp's JavaScript runtime when a 403 download needs the embedded-client fallback.
 
 **Tech Stack:** Python 3.14 standard library, `unittest`, `fzf`, `yt-dlp`, mpv JSON IPC, Homebrew Formula DSL, macOS.
 
@@ -83,7 +83,7 @@ pyproject.toml                # unittest discovery and project metadata
 - Produces: `operation_lock(paths: AppPaths) -> ContextManager[None]`
 - Produces: `match_stations(stations: Sequence[Station], query: str, exact: bool = False) -> list[Station]`
 
-- [ ] **Step 1: Write failing storage and matching tests**
+- [x] **Step 1: Write failing storage and matching tests**
 
 ```python
 class StorageTests(unittest.TestCase):
@@ -118,13 +118,13 @@ class MatchingTests(unittest.TestCase):
         self.assertEqual(match_stations([target], "morowind"), [target])
 ```
 
-- [ ] **Step 2: Run the focused tests and verify import failures**
+- [x] **Step 2: Run the focused tests and verify import failures**
 
 Run: `python3 -m unittest tests.test_storage tests.test_matching -v`
 
 Expected: FAIL because `traumajunkee_radio.models`, `storage`, and `matching` do not exist.
 
-- [ ] **Step 3: Implement typed errors, dataclasses, path resolution, atomic JSON, locking, and matching**
+- [x] **Step 3: Implement typed errors, dataclasses, path resolution, atomic JSON, locking, and matching**
 
 Use these central types and exit codes:
 
@@ -164,13 +164,13 @@ Matching order is exact case-folded name, all-token or substring candidates,
 then `difflib.SequenceMatcher` candidates at a documented threshold. Never
 reduce multiple candidates to the top score.
 
-- [ ] **Step 4: Run focused tests**
+- [x] **Step 4: Run focused tests**
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_storage tests.test_matching -v`
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit the foundation**
+- [x] **Step 5: Commit the foundation**
 
 ```bash
 git add pyproject.toml src/traumajunkee_radio tests/test_storage.py tests/test_matching.py tests/__init__.py
@@ -192,7 +192,7 @@ git commit -m "feat: add station storage and matching"
 - Produces: `YouTubeClient.inspect(url: str) -> SourceInfo`
 - Produces: `YouTubeClient.download(source: SourceInfo, audio_dir: Path) -> str`
 
-- [ ] **Step 1: Write failing inspection and download tests using a fake yt-dlp**
+- [x] **Step 1: Write failing inspection and download tests using a fake yt-dlp**
 
 ```python
 def test_inspect_canonicalizes_parameterized_short_url(self):
@@ -213,13 +213,13 @@ def test_download_returns_original_extension(self):
     self.assertTrue((self.paths.audio_dir / filename).is_file())
 ```
 
-- [ ] **Step 2: Run the focused test and verify failure**
+- [x] **Step 2: Run the focused test and verify failure**
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_youtube -v`
 
 Expected: FAIL because `traumajunkee_radio.youtube` does not exist.
 
-- [ ] **Step 3: Implement yt-dlp argument construction and strict metadata validation**
+- [x] **Step 3: Implement yt-dlp argument construction and strict metadata validation**
 
 Inspection must invoke:
 
@@ -244,13 +244,13 @@ template, and `--print after_move:filepath`. Do not pass `--extract-audio` or
 an audio format. Validate that the reported completed path is a direct child
 of the managed audio directory and return only its filename.
 
-- [ ] **Step 4: Run YouTube and foundation tests**
+- [x] **Step 4: Run YouTube and foundation tests**
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_youtube tests.test_storage -v`
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit YouTube handling**
+- [x] **Step 5: Commit YouTube handling**
 
 ```bash
 git add src/traumajunkee_radio/youtube.py tests/fakes.py tests/test_youtube.py
@@ -274,7 +274,7 @@ git commit -m "feat: inspect and download YouTube stations"
 - Produces: `PlayerController.pause()`, `resume()`, and `status()`
 - Produces: `MpvClient.command(command: list[object]) -> object`
 
-- [ ] **Step 1: Write failing command, detach, IPC, and stale-state tests**
+- [x] **Step 1: Write failing command, detach, IPC, and stale-state tests**
 
 ```python
 def test_local_command_loops_resumes_and_has_private_socket(self):
@@ -295,13 +295,13 @@ def test_stop_sends_quit_and_clears_runtime_state(self):
     self.assertIsNone(runtime_store.read())
 ```
 
-- [ ] **Step 2: Run the focused test and verify failure**
+- [x] **Step 2: Run the focused test and verify failure**
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_player -v`
 
 Expected: FAIL because `traumajunkee_radio.player` does not exist.
 
-- [ ] **Step 3: Implement Unix-socket IPC and playback status models**
+- [x] **Step 3: Implement Unix-socket IPC and playback status models**
 
 Use newline-terminated mpv JSON messages:
 
@@ -313,7 +313,7 @@ Read one newline-terminated response, require `error == "success"`, and return
 its `data`. Query `pause` for status. Treat an absent or unresponsive socket as
 stale and clear runtime files.
 
-- [ ] **Step 4: Implement safe detached launch and single-player stop**
+- [x] **Step 4: Implement safe detached launch and single-player stop**
 
 Launch `subprocess.Popen` with `stdin=DEVNULL`, both output streams directed to
 the cache log, `start_new_session=True`, `close_fds=True`, and no shell. Wait up
@@ -326,13 +326,13 @@ audio-only ytdl format. Stop sends `quit`, waits for socket removal, and uses a
 PID fallback only when `ps` proves the process command contains the exact
 application-owned socket argument.
 
-- [ ] **Step 5: Run player tests**
+- [x] **Step 5: Run player tests**
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_player -v`
 
 Expected: PASS.
 
-- [ ] **Step 6: Commit playback control**
+- [x] **Step 6: Commit playback control**
 
 ```bash
 git add src/traumajunkee_radio/models.py src/traumajunkee_radio/storage.py src/traumajunkee_radio/player.py tests/test_player.py
@@ -356,7 +356,7 @@ git commit -m "feat: control detached mpv playback"
 - Produces: `RadioService.delete(query, exact=False) -> Station`
 - Produces: `RadioService.list_stations() -> list[Station]`
 
-- [ ] **Step 1: Write failing use-case tests**
+- [x] **Step 1: Write failing use-case tests**
 
 ```python
 def test_add_downloaded_station_commits_only_after_download(self):
@@ -383,13 +383,13 @@ def test_switch_stops_current_station_before_starting_next(self):
     self.assertEqual(player.events[-2:], ["stop", "start:Second"])
 ```
 
-- [ ] **Step 2: Run the focused test and verify failure**
+- [x] **Step 2: Run the focused test and verify failure**
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_app -v`
 
 Expected: FAIL because `traumajunkee_radio.app` does not exist.
 
-- [ ] **Step 3: Implement add, live transition, recovery, and duplicate results**
+- [x] **Step 3: Implement add, live transition, recovery, and duplicate results**
 
 Hold the operation lock around each mutating lifecycle. For downloads, add or
 replace the registry only after `YouTubeClient.download` returns a validated
@@ -398,7 +398,7 @@ filename. Reinspect live stations before play. Convert `was_live` and
 `is_upcoming` and `post_live`. Redownload a downloaded station once when its
 managed file is missing.
 
-- [ ] **Step 4: Implement safe play, rename, and delete**
+- [x] **Step 4: Implement safe play, rename, and delete**
 
 Resolve station queries with `match_stations`; raise typed no-match and
 ambiguous-match errors with candidate records. Stop an active station before
@@ -406,13 +406,13 @@ deleting it. Delete the registry record only after successful stop, then
 unlink the validated managed audio path. Starting any station calls stop first
 and then starts its replacement.
 
-- [ ] **Step 5: Run all service-layer tests**
+- [x] **Step 5: Run all service-layer tests**
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_app tests.test_youtube tests.test_player -v`
 
 Expected: PASS.
 
-- [ ] **Step 6: Commit station lifecycle**
+- [x] **Step 6: Commit station lifecycle**
 
 ```bash
 git add src/traumajunkee_radio/app.py src/traumajunkee_radio/models.py tests/test_app.py
@@ -437,7 +437,7 @@ git commit -m "feat: orchestrate station lifecycle"
 - Produces: `main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None) -> int`
 - Produces: `AGENT_HELP: str`
 
-- [ ] **Step 1: Write failing CLI and help contract tests**
+- [x] **Step 1: Write failing CLI and help contract tests**
 
 ```python
 def test_agent_help_is_read_only_and_documents_automation(self):
@@ -465,13 +465,13 @@ def test_noninteractive_ambiguous_query_prints_candidates(self):
     self.assertIn("Morrowind Lo-Fi", stdout)
 ```
 
-- [ ] **Step 2: Run the focused test and verify failure**
+- [x] **Step 2: Run the focused test and verify failure**
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_cli -v`
 
 Expected: FAIL because `traumajunkee_radio.cli` and `help_text` do not exist.
 
-- [ ] **Step 3: Implement parser and lazy initialization**
+- [x] **Step 3: Implement parser and lazy initialization**
 
 Parse `--help`, `--agent-help`, and `--version` before constructing paths or
 services. Rewrite a first positional token that is not a known subcommand into
@@ -479,7 +479,7 @@ services. Rewrite a first positional token that is not a known subcommand into
 `rename`, and `delete` subparsers. Reject missing interactive values when
 `--no-interactive` is present or input is not a TTY.
 
-- [ ] **Step 4: Implement stable output and error mapping**
+- [x] **Step 4: Implement stable output and error mapping**
 
 Map every `TraumajunkeeRadioError.exit_code` directly to the documented integer. Keep
 successful data on stdout and diagnostics on stderr. `list --json` emits the
@@ -491,7 +491,7 @@ must visibly advertise `--agent-help`. `AGENT_HELP` must document copyable
 noninteractive commands, mutation behavior, output streams, JSON, and all exit
 statuses.
 
-- [ ] **Step 5: Run CLI tests and compile the package**
+- [x] **Step 5: Run CLI tests and compile the package**
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_cli -v`
 
@@ -499,7 +499,7 @@ Run: `python3 -m compileall -q src tests`
 
 Expected: both commands succeed.
 
-- [ ] **Step 6: Commit the noninteractive CLI**
+- [x] **Step 6: Commit the noninteractive CLI**
 
 ```bash
 git add src/traumajunkee_radio/help_text.py src/traumajunkee_radio/cli.py src/traumajunkee_radio/__main__.py src/traumajunkee-radio.py tests/test_cli.py
@@ -522,7 +522,7 @@ git commit -m "feat: add documented command interface"
 - Produces: `FzfPicker.select(items: Sequence[PickerItem], prompt: str) -> PickerItem | None`
 - Produces: `run_main_menu(service: RadioService, picker: FzfPicker) -> int`
 
-- [ ] **Step 1: Write failing picker and first-run tests**
+- [x] **Step 1: Write failing picker and first-run tests**
 
 ```python
 def test_picker_uses_arrow_search_process_without_shell(self):
@@ -543,13 +543,13 @@ def test_first_run_explains_and_offers_add(self):
     self.assertIn("Add your first station", output)
 ```
 
-- [ ] **Step 2: Run picker tests and verify failure**
+- [x] **Step 2: Run picker tests and verify failure**
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_picker -v`
 
 Expected: FAIL because `traumajunkee_radio.picker` does not exist.
 
-- [ ] **Step 3: Implement fzf adapter and contextual menus**
+- [x] **Step 3: Implement fzf adapter and contextual menus**
 
 Pass display labels to `fzf --height=80% --layout=reverse --border --no-multi`
 through stdin and parse an opaque tab-separated item key from stdout. Reject
@@ -561,19 +561,19 @@ runs Add, Rename, Delete, Stop, or Quit. Duplicate add presents Play, Rename,
 or Cancel. Interactive add prompts for URL and a nonempty name; interactive
 delete asks for a clear yes/no confirmation.
 
-- [ ] **Step 4: Wire interaction into CLI ambiguity and no-argument paths**
+- [x] **Step 4: Wire interaction into CLI ambiguity and no-argument paths**
 
 No arguments plus a TTY runs `run_main_menu`. Ambiguous direct play plus a TTY
 runs a narrowed station picker. `--no-interactive` and non-TTY execution never
 instantiate `FzfPicker`.
 
-- [ ] **Step 5: Run the complete offline suite**
+- [x] **Step 5: Run the complete offline suite**
 
 Run: `PYTHONPATH=src python3 -m unittest discover -s tests -v`
 
 Expected: PASS with fake executables and isolated temporary directories.
 
-- [ ] **Step 6: Commit interactive UX**
+- [x] **Step 6: Commit interactive UX**
 
 ```bash
 git add src/traumajunkee_radio/picker.py src/traumajunkee_radio/cli.py tests/test_picker.py tests/test_app.py tests/test_cli.py
@@ -596,14 +596,14 @@ git commit -m "feat: add interactive station picker"
 - Produces: local tap `traumajunkee/radio/traumajunkee-radio`
 - Produces: installed `traumajunkee-radio` command version `0.1.0`
 
-- [ ] **Step 1: Write README and license**
+- [x] **Step 1: Write README and license**
 
 README must contain local-tap installation, first-run use, all commands,
 downloaded versus live behavior, storage paths, agent help, troubleshooting,
 uninstall behavior, and a clear statement that the tool accepts single YouTube
 items only. Keep command help sufficient when README is unavailable.
 
-- [ ] **Step 2: Run the full source test suite**
+- [x] **Step 2: Run the full source test suite**
 
 Run: `PYTHONPATH=src python3 -m unittest discover -s tests -v`
 
@@ -611,7 +611,7 @@ Run: `python3 -m compileall -q src tests`
 
 Expected: PASS.
 
-- [ ] **Step 3: Commit release source and tag it**
+- [x] **Step 3: Commit release source and tag it**
 
 ```bash
 git add README.md LICENSE pyproject.toml src tests
@@ -621,7 +621,7 @@ git tag -a v0.1.0 -m "traumajunkee-radio 0.1.0"
 
 Record the tagged commit SHA for the formula.
 
-- [ ] **Step 4: Create the local formula with the tagged revision**
+- [x] **Step 4: Create the local formula with the tagged revision**
 
 ```ruby
 class TraumajunkeeRadio < Formula
@@ -634,6 +634,7 @@ class TraumajunkeeRadio < Formula
 
   depends_on "fzf"
   depends_on "mpv"
+  depends_on "node"
   depends_on "python@3.14"
   depends_on "yt-dlp"
 
@@ -658,7 +659,7 @@ Before committing the formula, run `git rev-list -n 1 v0.1.0` and add its exact
 declaration. Verify `git rev-parse v0.1.0^{commit}` prints the same value. This
 runtime-derived value cannot be known until the release-source commit exists.
 
-- [ ] **Step 5: Audit and install through the local tap**
+- [x] **Step 5: Audit and install through the local tap**
 
 Run:
 
@@ -673,14 +674,14 @@ Expected: formula installation and formula test succeed. Any local-only URL
 audit warning must be documented as local-packaging-specific; all functional
 formula checks must pass.
 
-- [ ] **Step 6: Verify installed help and isolated noninteractive operations**
+- [x] **Step 6: Verify installed help and isolated noninteractive operations**
 
 Run the installed `--version`, `--help`, `--agent-help`, `list`, `list --json`,
 `status`, and `status --json` with `TRAUMAJUNKEE_RADIO_DATA_DIR` and
 `TRAUMAJUNKEE_RADIO_CACHE_DIR` pointing to a new temporary test root. Confirm help does
 not create the roots and the data commands return valid empty-state output.
 
-- [ ] **Step 7: Run real downloadable and live smoke checks**
+- [x] **Step 7: Run real downloadable and live smoke checks**
 
 Use a small public-domain or Creative Commons YouTube video and an official
 public livestream in temporary application directories. Verify canonical ID
@@ -689,7 +690,7 @@ status, switch, stop, local looping, saved position, and absence of a live
 audio download. Confirm macOS Control Center exposes the mpv station title and
 play/pause controls when observable.
 
-- [ ] **Step 8: Reinstall and final regression**
+- [x] **Step 8: Reinstall and final regression**
 
 Run:
 
@@ -704,9 +705,40 @@ git status --short
 Expected: reinstall succeeds, all tests pass, and the worktree is clean after
 committing any verification-document updates.
 
-- [ ] **Step 9: Commit formula and verification notes**
+- [x] **Step 9: Commit formula and verification notes**
 
 ```bash
 git add Formula/traumajunkee-radio.rb docs/superpowers/plans/2026-08-18-traumajunkee-radio.md
 git commit -m "build: add local Homebrew formula"
 ```
+
+## Verification Record
+
+Completed on 2026-08-18 against the installed Homebrew formula at version
+0.1.0.
+
+- `PYTHONPATH=src python3 -m unittest discover -s tests -v`: 73 tests passed.
+- `python3 -m compileall -q src tests` and `git diff --check`: passed.
+- Forced the local Homebrew source cache to the tagged revision
+  `d18296706dd96014b09445631c525e02ef8dc8df`, reinstalled from source, and
+  passed `brew test traumajunkee/radio/traumajunkee-radio`.
+- Homebrew strict audit and style report only the intentional `file://`
+  homepage warning. The project is a user-local tap and has no remote homepage.
+- A real parameterized `youtu.be` URL downloaded through the installed command
+  after its ordinary request received HTTP 403. The retry used yt-dlp's
+  token-free `web_embedded` client and preserved the original AAC `.m4a` file.
+- A second URL form for the same video resolved to the same canonical ID and
+  exited 6 as a duplicate.
+- A real active Lofi Girl livestream was saved as a live station and played
+  without creating an audio file.
+- Detached playback returned to the prompt, switched from live PID 94839 to
+  downloaded PID 94912, and terminated the old process. Pause, resume, status,
+  and stop succeeded.
+- mpv persisted `start=181.706903` for the downloaded station. Looping and
+  resume arguments are also covered by the player command test.
+- The installed `tjradio` alias opened the fzf arrow picker with both stations
+  and Add, Rename, Delete, and Quit actions; Escape exited successfully.
+- The computer-use layer could not target macOS Control Center, so its visible
+  panel was not asserted. The installed player command includes mpv's media-key,
+  forced-media-title, and accessory activation settings, and playback control
+  was verified through mpv IPC.
