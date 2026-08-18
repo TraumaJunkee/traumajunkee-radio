@@ -155,3 +155,49 @@ class RuntimeState:
     def from_dict(cls, data: Mapping[str, Any]) -> RuntimeState:
         return cls(**dict(data))
 
+
+@dataclass(frozen=True, slots=True)
+class PlaybackStatus:
+    state: Literal["stopped", "starting", "playing", "paused"]
+    youtube_id: str | None
+    station_name: str | None
+    kind: Literal["downloaded", "live"] | None
+    paused: bool
+    started_at: str | None
+
+    @classmethod
+    def stopped(cls) -> PlaybackStatus:
+        return cls(
+            state="stopped",
+            youtube_id=None,
+            station_name=None,
+            kind=None,
+            paused=False,
+            started_at=None,
+        )
+
+    @classmethod
+    def from_runtime(cls, runtime: RuntimeState, *, paused: bool) -> PlaybackStatus:
+        return cls(
+            state="paused" if paused else runtime.state if runtime.state == "starting" else "playing",
+            youtube_id=runtime.youtube_id,
+            station_name=runtime.station_name,
+            kind=runtime.kind,
+            paused=paused,
+            started_at=runtime.started_at,
+        )
+
+    def to_dict(self) -> dict[str, object]:
+        station = None
+        if self.youtube_id is not None:
+            station = {
+                "youtube_id": self.youtube_id,
+                "name": self.station_name,
+                "kind": self.kind,
+            }
+        return {
+            "state": self.state,
+            "station": station,
+            "paused": self.paused,
+            "started_at": self.started_at,
+        }

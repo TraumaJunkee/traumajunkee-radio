@@ -40,3 +40,11 @@ class UnsupportedSourceError(TjrRadioError):
 
 class YouTubeError(TjrRadioError):
     exit_code = ExitCode.OPERATION_FAILED
+
+
+class PlayerError(TjrRadioError):
+    exit_code = ExitCode.OPERATION_FAILED
+
+
+class NotFoundError(TjrRadioError):
+    exit_code = ExitCode.NOT_FOUND
