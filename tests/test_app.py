@@ -2,18 +2,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tjr_radio.app import AddResult, PlayResult, RadioService
-from tjr_radio.errors import (
+from traumajunkee_radio.app import AddResult, PlayResult, RadioService
+from traumajunkee_radio.errors import (
     AmbiguousMatchError,
     DuplicateStationError,
     NotFoundError,
     ReplayProcessingError,
     UpcomingStreamError,
 )
-from tjr_radio.models import PlaybackStatus, Station
-from tjr_radio.paths import AppPaths
-from tjr_radio.storage import StationStore
-from tjr_radio.youtube import SourceInfo
+from traumajunkee_radio.models import PlaybackStatus, Station
+from traumajunkee_radio.paths import AppPaths
+from traumajunkee_radio.storage import StationStore
+from traumajunkee_radio.youtube import SourceInfo
 
 
 class FakeYouTubeClient:

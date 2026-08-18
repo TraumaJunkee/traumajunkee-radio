@@ -16,19 +16,19 @@ class AppPaths:
     @classmethod
     def from_environment(cls, environ: Mapping[str, str] | None = None) -> AppPaths:
         values = os.environ if environ is None else environ
-        data_override = values.get("TJR_RADIO_DATA_DIR")
-        cache_override = values.get("TJR_RADIO_CACHE_DIR")
+        data_override = values.get("TRAUMAJUNKEE_RADIO_DATA_DIR")
+        cache_override = values.get("TRAUMAJUNKEE_RADIO_CACHE_DIR")
         user_home = Path.home()
         return cls(
             data_dir=(
                 Path(data_override).expanduser()
                 if data_override
-                else user_home / "Library" / "Application Support" / "tjr-radio"
+                else user_home / "Library" / "Application Support" / "traumajunkee-radio"
             ),
             cache_dir=(
                 Path(cache_override).expanduser()
                 if cache_override
-                else user_home / "Library" / "Caches" / "tjr-radio"
+                else user_home / "Library" / "Caches" / "traumajunkee-radio"
             ),
         )
 

@@ -1,5 +1,5 @@
 [project]
-name = "tjr-radio"
+name = "traumajunkee-radio"
 version = "0.1.0"
 description = "Personal YouTube audio station manager for macOS"
 readme = "README.md"
@@ -7,7 +7,8 @@ license = "MIT"
 requires-python = ">=3.14"
 
 [project.scripts]
-tjr-radio = "tjr_radio.cli:main"
+traumajunkee-radio = "traumajunkee_radio.cli:main"
+tjradio = "traumajunkee_radio.cli:main"
 
 [tool.unittest]
 start-directory = "tests"

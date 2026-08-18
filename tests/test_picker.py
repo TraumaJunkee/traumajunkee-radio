@@ -2,10 +2,10 @@ import io
 import subprocess
 import unittest
 
-from tjr_radio.app import AddResult, PlayResult
-from tjr_radio.errors import DuplicateStationError
-from tjr_radio.models import PlaybackStatus, Station
-from tjr_radio.picker import FzfPicker, PickerItem, run_main_menu, select_station
+from traumajunkee_radio.app import AddResult, PlayResult
+from traumajunkee_radio.errors import DuplicateStationError
+from traumajunkee_radio.models import PlaybackStatus, Station
+from traumajunkee_radio.picker import FzfPicker, PickerItem, run_main_menu, select_station
 
 
 class RecordingRunner:

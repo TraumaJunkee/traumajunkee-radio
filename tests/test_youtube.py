@@ -4,9 +4,9 @@ import unittest
 from pathlib import Path
 
 from tests.fakes import python_executable, write_executable
-from tjr_radio.errors import DependencyError, UnsupportedSourceError, YouTubeError
-from tjr_radio.paths import AppPaths
-from tjr_radio.youtube import SourceInfo, YouTubeClient
+from traumajunkee_radio.errors import DependencyError, UnsupportedSourceError, YouTubeError
+from traumajunkee_radio.paths import AppPaths
+from traumajunkee_radio.youtube import SourceInfo, YouTubeClient
 
 
 class YouTubeClientTests(unittest.TestCase):

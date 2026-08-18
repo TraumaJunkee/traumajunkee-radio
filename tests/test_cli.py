@@ -5,11 +5,11 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from tjr_radio.app import AddResult, PlayResult
-from tjr_radio.cli import main, normalize_argv
-from tjr_radio.errors import AmbiguousMatchError, ExitCode, NotFoundError
-from tjr_radio.models import PlaybackStatus, Station
-from tjr_radio.picker import PickerItem
+from traumajunkee_radio.app import AddResult, PlayResult
+from traumajunkee_radio.cli import main, normalize_argv
+from traumajunkee_radio.errors import AmbiguousMatchError, ExitCode, NotFoundError
+from traumajunkee_radio.models import PlaybackStatus, Station
+from traumajunkee_radio.picker import PickerItem
 
 
 class NonInteractiveInput(io.StringIO):
@@ -95,8 +95,8 @@ class CliTests(unittest.TestCase):
         self.addCleanup(self.tempdir.cleanup)
         self.root = Path(self.tempdir.name)
         self.environment = {
-            "TJR_RADIO_DATA_DIR": str(self.root / "data"),
-            "TJR_RADIO_CACHE_DIR": str(self.root / "cache"),
+            "TRAUMAJUNKEE_RADIO_DATA_DIR": str(self.root / "data"),
+            "TRAUMAJUNKEE_RADIO_CACHE_DIR": str(self.root / "cache"),
         }
         self.station = Station.downloaded(
             youtube_id="abcdefghijk",
@@ -148,7 +148,7 @@ class CliTests(unittest.TestCase):
         )
 
         self.assertEqual(code, 0)
-        self.assertIn("tjr-radio list --json", stdout)
+        self.assertIn("traumajunkee-radio list --json", stdout)
         self.assertIn("--no-interactive", stdout)
         self.assertIn("Exit statuses", stdout)
         self.assertIn("Mutating commands", stdout)
@@ -164,7 +164,8 @@ class CliTests(unittest.TestCase):
 
         self.assertEqual(code, 0)
         self.assertIn("--agent-help", stdout)
-        self.assertIn("tjr-radio QUERY", stdout)
+        self.assertIn("traumajunkee-radio QUERY", stdout)
+        self.assertIn("tjradio", stdout)
         self.assertEqual(stderr, "")
         self.assertFalse((self.root / "data").exists())
 
@@ -175,7 +176,7 @@ class CliTests(unittest.TestCase):
         )
 
         self.assertEqual(code, 0)
-        self.assertEqual(stdout, "tjr-radio 0.1.0\n")
+        self.assertEqual(stdout, "traumajunkee-radio 0.1.0\n")
         self.assertEqual(stderr, "")
 
     def test_list_plain_prints_one_station_name_per_line(self):

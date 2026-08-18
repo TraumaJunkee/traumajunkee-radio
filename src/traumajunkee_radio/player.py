@@ -188,7 +188,7 @@ class PlayerController:
     def _active_runtime(self) -> RuntimeState:
         runtime = self.runtime_store.read()
         if runtime is None:
-            raise NotFoundError("No tjr-radio station is currently playing")
+            raise NotFoundError("No traumajunkee-radio station is currently playing")
         return runtime
 
     def pause(self) -> PlaybackStatus:

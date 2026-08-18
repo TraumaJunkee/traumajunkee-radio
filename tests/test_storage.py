@@ -4,10 +4,10 @@ import threading
 import unittest
 from pathlib import Path
 
-from tjr_radio.errors import ConflictError, StorageError, UnsafePathError
-from tjr_radio.models import RuntimeState, Station
-from tjr_radio.paths import AppPaths
-from tjr_radio.storage import RuntimeStore, StationStore, operation_lock
+from traumajunkee_radio.errors import ConflictError, StorageError, UnsafePathError
+from traumajunkee_radio.models import RuntimeState, Station
+from traumajunkee_radio.paths import AppPaths
+from traumajunkee_radio.storage import RuntimeStore, StationStore, operation_lock
 
 
 class StorageTests(unittest.TestCase):

@@ -1,7 +1,7 @@
 import unittest
 
-from tjr_radio.matching import match_stations
-from tjr_radio.models import Station
+from traumajunkee_radio.matching import match_stations
+from traumajunkee_radio.models import Station
 
 
 def station(name: str, youtube_id: str) -> Station:

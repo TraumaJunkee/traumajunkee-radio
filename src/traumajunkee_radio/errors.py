@@ -18,19 +18,19 @@ class ExitCode(IntEnum):
     CONFIRMATION_REQUIRED = 7
 
 
-class TjrRadioError(Exception):
+class TraumajunkeeRadioError(Exception):
     exit_code = ExitCode.INTERNAL
 
 
-class UsageError(TjrRadioError):
+class UsageError(TraumajunkeeRadioError):
     exit_code = ExitCode.USAGE
 
 
-class ConfirmationRequiredError(TjrRadioError):
+class ConfirmationRequiredError(TraumajunkeeRadioError):
     exit_code = ExitCode.CONFIRMATION_REQUIRED
 
 
-class StorageError(TjrRadioError):
+class StorageError(TraumajunkeeRadioError):
     exit_code = ExitCode.INTERNAL
 
 
@@ -38,27 +38,27 @@ class UnsafePathError(StorageError):
     pass
 
 
-class ConflictError(TjrRadioError):
+class ConflictError(TraumajunkeeRadioError):
     exit_code = ExitCode.CONFLICT
 
 
-class DependencyError(TjrRadioError):
+class DependencyError(TraumajunkeeRadioError):
     exit_code = ExitCode.OPERATION_FAILED
 
 
-class UnsupportedSourceError(TjrRadioError):
+class UnsupportedSourceError(TraumajunkeeRadioError):
     exit_code = ExitCode.USAGE
 
 
-class YouTubeError(TjrRadioError):
+class YouTubeError(TraumajunkeeRadioError):
     exit_code = ExitCode.OPERATION_FAILED
 
 
-class PlayerError(TjrRadioError):
+class PlayerError(TraumajunkeeRadioError):
     exit_code = ExitCode.OPERATION_FAILED
 
 
-class NotFoundError(TjrRadioError):
+class NotFoundError(TraumajunkeeRadioError):
     exit_code = ExitCode.NOT_FOUND
 
 
@@ -68,7 +68,7 @@ class DuplicateStationError(ConflictError):
         super().__init__(f"Already saved as: {station.name}")
 
 
-class AmbiguousMatchError(TjrRadioError):
+class AmbiguousMatchError(TraumajunkeeRadioError):
     exit_code = ExitCode.AMBIGUOUS
 
     def __init__(self, query: str, candidates: Sequence[Station]):

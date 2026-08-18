@@ -13,7 +13,7 @@ from .errors import (
     AmbiguousMatchError,
     ConfirmationRequiredError,
     ExitCode,
-    TjrRadioError,
+    TraumajunkeeRadioError,
     UsageError,
 )
 from .help_text import AGENT_HELP, HUMAN_DESCRIPTION, HUMAN_EPILOG
@@ -36,7 +36,7 @@ def normalize_argv(argv: Sequence[str]) -> list[str]:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="tjr-radio",
+        prog="traumajunkee-radio",
         description=HUMAN_DESCRIPTION,
         epilog=HUMAN_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -199,7 +199,7 @@ def main(
         print(AGENT_HELP, end="")
         return ExitCode.OK
     if "--version" in arguments:
-        print(f"tjr-radio {__version__}")
+        print(f"traumajunkee-radio {__version__}")
         return ExitCode.OK
 
     parser = _parser()
@@ -257,14 +257,14 @@ def main(
                 else:
                     raise error
                 return int(ExitCode.OK)
-            except TjrRadioError as selected_error:
+            except TraumajunkeeRadioError as selected_error:
                 print(f"Error: {selected_error}", file=sys.stderr)
                 return int(selected_error.exit_code)
         for station in error.candidates:
             print(station.name)
         print(f"Error: {error}", file=sys.stderr)
         return int(error.exit_code)
-    except TjrRadioError as error:
+    except TraumajunkeeRadioError as error:
         print(f"Error: {error}", file=sys.stderr)
         return int(error.exit_code)
     except ValueError as error:

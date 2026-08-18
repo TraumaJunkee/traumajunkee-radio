@@ -1,8 +1,10 @@
-# tjr-radio Implementation Plan
+# traumajunkee-radio Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build and locally install a macOS CLI that saves single YouTube videos or livestreams as named stations and controls one detached mpv audio player.
+**Goal:** Build and locally install `traumajunkee-radio`, with `tjradio` as its
+shorter command alias. The macOS CLI saves single YouTube videos or livestreams
+as named stations and controls one detached mpv audio player.
 
 **Architecture:** A standard-library Python package separates persistent station storage, yt-dlp source handling, mpv IPC playback, station use cases, and terminal presentation. A local Homebrew tap installs the package and declares `python@3.14`, `fzf`, `yt-dlp`, and `mpv` as direct dependencies.
 
@@ -18,15 +20,15 @@
 - `--agent-help` and `--help` must be read-only and sufficient without project source access.
 - Use only the Python standard library inside the application.
 - Never invoke external programs through a shell.
-- Keep user data under `~/Library/Application Support/tjr-radio` and runtime data under `~/Library/Caches/tjr-radio`, with test overrides.
+- Keep user data under `~/Library/Application Support/traumajunkee-radio` and runtime data under `~/Library/Caches/traumajunkee-radio`, with test overrides.
 - Do not publish the project or tap to any remote.
 
 ## File Structure
 
 ```text
 src/
-├── tjr-radio.py              # Installed Python entry script
-└── tjr_radio/
+├── traumajunkee-radio.py              # Installed Python entry script
+└── traumajunkee_radio/
     ├── __init__.py           # Version and package exports
     ├── __main__.py           # python -m entry point
     ├── app.py                # Station use cases and lifecycle orchestration
@@ -50,7 +52,7 @@ tests/
 ├── test_player.py            # mpv command, IPC, detach, and stale-state tests
 ├── test_storage.py           # Registry schema, locking, and path-safety tests
 └── test_youtube.py           # Metadata classification and download tests
-Formula/tjr-radio.rb          # Local tap formula
+Formula/traumajunkee-radio.rb          # Local tap formula
 README.md                     # Human installation and usage guide
 LICENSE                       # MIT license
 pyproject.toml                # unittest discovery and project metadata
@@ -61,12 +63,12 @@ pyproject.toml                # unittest discovery and project metadata
 ### Task 1: Core models, paths, storage, and matching
 
 **Files:**
-- Create: `src/tjr_radio/__init__.py`
-- Create: `src/tjr_radio/errors.py`
-- Create: `src/tjr_radio/models.py`
-- Create: `src/tjr_radio/paths.py`
-- Create: `src/tjr_radio/storage.py`
-- Create: `src/tjr_radio/matching.py`
+- Create: `src/traumajunkee_radio/__init__.py`
+- Create: `src/traumajunkee_radio/errors.py`
+- Create: `src/traumajunkee_radio/models.py`
+- Create: `src/traumajunkee_radio/paths.py`
+- Create: `src/traumajunkee_radio/storage.py`
+- Create: `src/traumajunkee_radio/matching.py`
 - Create: `tests/__init__.py`
 - Create: `tests/test_storage.py`
 - Create: `tests/test_matching.py`
@@ -120,7 +122,7 @@ class MatchingTests(unittest.TestCase):
 
 Run: `python3 -m unittest tests.test_storage tests.test_matching -v`
 
-Expected: FAIL because `tjr_radio.models`, `storage`, and `matching` do not exist.
+Expected: FAIL because `traumajunkee_radio.models`, `storage`, and `matching` do not exist.
 
 - [ ] **Step 3: Implement typed errors, dataclasses, path resolution, atomic JSON, locking, and matching**
 
@@ -171,7 +173,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit the foundation**
 
 ```bash
-git add pyproject.toml src/tjr_radio tests/test_storage.py tests/test_matching.py tests/__init__.py
+git add pyproject.toml src/traumajunkee_radio tests/test_storage.py tests/test_matching.py tests/__init__.py
 git commit -m "feat: add station storage and matching"
 ```
 
@@ -180,7 +182,7 @@ git commit -m "feat: add station storage and matching"
 ### Task 2: YouTube inspection and original-audio download
 
 **Files:**
-- Create: `src/tjr_radio/youtube.py`
+- Create: `src/traumajunkee_radio/youtube.py`
 - Create: `tests/fakes.py`
 - Create: `tests/test_youtube.py`
 
@@ -215,7 +217,7 @@ def test_download_returns_original_extension(self):
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_youtube -v`
 
-Expected: FAIL because `tjr_radio.youtube` does not exist.
+Expected: FAIL because `traumajunkee_radio.youtube` does not exist.
 
 - [ ] **Step 3: Implement yt-dlp argument construction and strict metadata validation**
 
@@ -251,7 +253,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit YouTube handling**
 
 ```bash
-git add src/tjr_radio/youtube.py tests/fakes.py tests/test_youtube.py
+git add src/traumajunkee_radio/youtube.py tests/fakes.py tests/test_youtube.py
 git commit -m "feat: inspect and download YouTube stations"
 ```
 
@@ -260,10 +262,10 @@ git commit -m "feat: inspect and download YouTube stations"
 ### Task 3: Detached mpv playback and JSON IPC
 
 **Files:**
-- Create: `src/tjr_radio/player.py`
+- Create: `src/traumajunkee_radio/player.py`
 - Create: `tests/test_player.py`
-- Modify: `src/tjr_radio/models.py`
-- Modify: `src/tjr_radio/storage.py`
+- Modify: `src/traumajunkee_radio/models.py`
+- Modify: `src/traumajunkee_radio/storage.py`
 
 **Interfaces:**
 - Consumes: `AppPaths`, `RuntimeStore`, `Station`, and typed errors
@@ -297,7 +299,7 @@ def test_stop_sends_quit_and_clears_runtime_state(self):
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_player -v`
 
-Expected: FAIL because `tjr_radio.player` does not exist.
+Expected: FAIL because `traumajunkee_radio.player` does not exist.
 
 - [ ] **Step 3: Implement Unix-socket IPC and playback status models**
 
@@ -333,7 +335,7 @@ Expected: PASS.
 - [ ] **Step 6: Commit playback control**
 
 ```bash
-git add src/tjr_radio/models.py src/tjr_radio/storage.py src/tjr_radio/player.py tests/test_player.py
+git add src/traumajunkee_radio/models.py src/traumajunkee_radio/storage.py src/traumajunkee_radio/player.py tests/test_player.py
 git commit -m "feat: control detached mpv playback"
 ```
 
@@ -342,9 +344,9 @@ git commit -m "feat: control detached mpv playback"
 ### Task 4: Station lifecycle service
 
 **Files:**
-- Create: `src/tjr_radio/app.py`
+- Create: `src/traumajunkee_radio/app.py`
 - Create: `tests/test_app.py`
-- Modify: `src/tjr_radio/models.py`
+- Modify: `src/traumajunkee_radio/models.py`
 
 **Interfaces:**
 - Consumes: `StationStore`, `YouTubeClient`, `PlayerController`, `match_stations`
@@ -385,7 +387,7 @@ def test_switch_stops_current_station_before_starting_next(self):
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_app -v`
 
-Expected: FAIL because `tjr_radio.app` does not exist.
+Expected: FAIL because `traumajunkee_radio.app` does not exist.
 
 - [ ] **Step 3: Implement add, live transition, recovery, and duplicate results**
 
@@ -413,7 +415,7 @@ Expected: PASS.
 - [ ] **Step 6: Commit station lifecycle**
 
 ```bash
-git add src/tjr_radio/app.py src/tjr_radio/models.py tests/test_app.py
+git add src/traumajunkee_radio/app.py src/traumajunkee_radio/models.py tests/test_app.py
 git commit -m "feat: orchestrate station lifecycle"
 ```
 
@@ -422,10 +424,10 @@ git commit -m "feat: orchestrate station lifecycle"
 ### Task 5: CLI parsing, help, JSON, and agent contract
 
 **Files:**
-- Create: `src/tjr_radio/help_text.py`
-- Create: `src/tjr_radio/cli.py`
-- Create: `src/tjr_radio/__main__.py`
-- Create: `src/tjr-radio.py`
+- Create: `src/traumajunkee_radio/help_text.py`
+- Create: `src/traumajunkee_radio/cli.py`
+- Create: `src/traumajunkee_radio/__main__.py`
+- Create: `src/traumajunkee-radio.py`
 - Create: `tests/test_cli.py`
 
 **Interfaces:**
@@ -441,7 +443,7 @@ git commit -m "feat: orchestrate station lifecycle"
 def test_agent_help_is_read_only_and_documents_automation(self):
     code, stdout, stderr = run_cli(["--agent-help"], forbidden_service_factory)
     self.assertEqual(code, 0)
-    self.assertIn("tjr-radio list --json", stdout)
+    self.assertIn("traumajunkee-radio list --json", stdout)
     self.assertIn("--no-interactive", stdout)
     self.assertIn("Exit statuses", stdout)
     self.assertEqual(stderr, "")
@@ -467,7 +469,7 @@ def test_noninteractive_ambiguous_query_prints_candidates(self):
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_cli -v`
 
-Expected: FAIL because `tjr_radio.cli` and `help_text` do not exist.
+Expected: FAIL because `traumajunkee_radio.cli` and `help_text` do not exist.
 
 - [ ] **Step 3: Implement parser and lazy initialization**
 
@@ -479,7 +481,7 @@ services. Rewrite a first positional token that is not a known subcommand into
 
 - [ ] **Step 4: Implement stable output and error mapping**
 
-Map every `TjrRadioError.exit_code` directly to the documented integer. Keep
+Map every `TraumajunkeeRadioError.exit_code` directly to the documented integer. Keep
 successful data on stdout and diagnostics on stderr. `list --json` emits the
 versioned station object; `status --json` emits exactly the approved status
 schema. `delete` in noninteractive mode requires `--yes`.
@@ -500,7 +502,7 @@ Expected: both commands succeed.
 - [ ] **Step 6: Commit the noninteractive CLI**
 
 ```bash
-git add src/tjr_radio/help_text.py src/tjr_radio/cli.py src/tjr_radio/__main__.py src/tjr-radio.py tests/test_cli.py
+git add src/traumajunkee_radio/help_text.py src/traumajunkee_radio/cli.py src/traumajunkee_radio/__main__.py src/traumajunkee-radio.py tests/test_cli.py
 git commit -m "feat: add documented command interface"
 ```
 
@@ -509,9 +511,9 @@ git commit -m "feat: add documented command interface"
 ### Task 6: fzf picker and complete integration flows
 
 **Files:**
-- Create: `src/tjr_radio/picker.py`
+- Create: `src/traumajunkee_radio/picker.py`
 - Create: `tests/test_picker.py`
-- Modify: `src/tjr_radio/cli.py`
+- Modify: `src/traumajunkee_radio/cli.py`
 - Modify: `tests/test_app.py`
 - Modify: `tests/test_cli.py`
 
@@ -545,7 +547,7 @@ def test_first_run_explains_and_offers_add(self):
 
 Run: `PYTHONPATH=src python3 -m unittest tests.test_picker -v`
 
-Expected: FAIL because `tjr_radio.picker` does not exist.
+Expected: FAIL because `traumajunkee_radio.picker` does not exist.
 
 - [ ] **Step 3: Implement fzf adapter and contextual menus**
 
@@ -574,7 +576,7 @@ Expected: PASS with fake executables and isolated temporary directories.
 - [ ] **Step 6: Commit interactive UX**
 
 ```bash
-git add src/tjr_radio/picker.py src/tjr_radio/cli.py tests/test_picker.py tests/test_app.py tests/test_cli.py
+git add src/traumajunkee_radio/picker.py src/traumajunkee_radio/cli.py tests/test_picker.py tests/test_app.py tests/test_cli.py
 git commit -m "feat: add interactive station picker"
 ```
 
@@ -585,14 +587,14 @@ git commit -m "feat: add interactive station picker"
 **Files:**
 - Create: `README.md`
 - Create: `LICENSE`
-- Create: `Formula/tjr-radio.rb`
+- Create: `Formula/traumajunkee-radio.rb`
 - Modify: `pyproject.toml`
-- Modify: `docs/superpowers/plans/2026-08-18-tjr-radio.md`
+- Modify: `docs/superpowers/plans/2026-08-18-traumajunkee-radio.md`
 
 **Interfaces:**
 - Consumes: completed source and tests
-- Produces: local tap `traumajunkee/radio/tjr-radio`
-- Produces: installed `tjr-radio` command version `0.1.0`
+- Produces: local tap `traumajunkee/radio/traumajunkee-radio`
+- Produces: installed `traumajunkee-radio` command version `0.1.0`
 
 - [ ] **Step 1: Write README and license**
 
@@ -613,8 +615,8 @@ Expected: PASS.
 
 ```bash
 git add README.md LICENSE pyproject.toml src tests
-git commit -m "docs: document tjr-radio"
-git tag -a v0.1.0 -m "tjr-radio 0.1.0"
+git commit -m "docs: document traumajunkee-radio"
+git tag -a v0.1.0 -m "traumajunkee-radio 0.1.0"
 ```
 
 Record the tagged commit SHA for the formula.
@@ -622,10 +624,10 @@ Record the tagged commit SHA for the formula.
 - [ ] **Step 4: Create the local formula with the tagged revision**
 
 ```ruby
-class TjrRadio < Formula
+class TraumajunkeeRadio < Formula
   desc "Personal YouTube audio station manager for macOS"
-  homepage "file:///Users/adamwalton/Developer/tjr-radio"
-  url "file:///Users/adamwalton/Developer/tjr-radio",
+  homepage "file:///Users/adamwalton/Developer/traumajunkee-radio"
+  url "file:///Users/adamwalton/Developer/traumajunkee-radio",
       using: :git,
       tag: "v0.1.0"
   license "MIT"
@@ -636,17 +638,17 @@ class TjrRadio < Formula
   depends_on "yt-dlp"
 
   def install
-    libexec.install "src/tjr_radio", "src/tjr-radio.py"
+    libexec.install "src/traumajunkee_radio", "src/traumajunkee-radio.py"
     python = Formula["python@3.14"].opt_bin/"python3.14"
-    (bin/"tjr-radio").write <<~SH
+    (bin/"traumajunkee-radio").write <<~SH
       #!/bin/sh
-      exec "#{python}" "#{libexec}/tjr-radio.py" "$@"
+      exec "#{python}" "#{libexec}/traumajunkee-radio.py" "$@"
     SH
   end
 
   test do
-    assert_match "tjr-radio 0.1.0", shell_output("#{bin}/tjr-radio --version")
-    assert_match "--agent-help", shell_output("#{bin}/tjr-radio --help")
+    assert_match "traumajunkee-radio 0.1.0", shell_output("#{bin}/traumajunkee-radio --version")
+    assert_match "--agent-help", shell_output("#{bin}/traumajunkee-radio --help")
   end
 end
 ```
@@ -661,10 +663,10 @@ runtime-derived value cannot be known until the release-source commit exists.
 Run:
 
 ```bash
-brew tap traumajunkee/radio /Users/adamwalton/Developer/tjr-radio
-brew audit --strict --formula traumajunkee/radio/tjr-radio
-brew install --build-from-source traumajunkee/radio/tjr-radio
-brew test traumajunkee/radio/tjr-radio
+brew tap traumajunkee/radio /Users/adamwalton/Developer/traumajunkee-radio
+brew audit --strict --formula traumajunkee/radio/traumajunkee-radio
+brew install --build-from-source traumajunkee/radio/traumajunkee-radio
+brew test traumajunkee/radio/traumajunkee-radio
 ```
 
 Expected: formula installation and formula test succeed. Any local-only URL
@@ -674,8 +676,8 @@ formula checks must pass.
 - [ ] **Step 6: Verify installed help and isolated noninteractive operations**
 
 Run the installed `--version`, `--help`, `--agent-help`, `list`, `list --json`,
-`status`, and `status --json` with `TJR_RADIO_DATA_DIR` and
-`TJR_RADIO_CACHE_DIR` pointing to a new temporary test root. Confirm help does
+`status`, and `status --json` with `TRAUMAJUNKEE_RADIO_DATA_DIR` and
+`TRAUMAJUNKEE_RADIO_CACHE_DIR` pointing to a new temporary test root. Confirm help does
 not create the roots and the data commands return valid empty-state output.
 
 - [ ] **Step 7: Run real downloadable and live smoke checks**
@@ -692,9 +694,9 @@ play/pause controls when observable.
 Run:
 
 ```bash
-brew uninstall tjr-radio
-brew install --build-from-source traumajunkee/radio/tjr-radio
-brew test traumajunkee/radio/tjr-radio
+brew uninstall traumajunkee-radio
+brew install --build-from-source traumajunkee/radio/traumajunkee-radio
+brew test traumajunkee/radio/traumajunkee-radio
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 git status --short
 ```
@@ -705,6 +707,6 @@ committing any verification-document updates.
 - [ ] **Step 9: Commit formula and verification notes**
 
 ```bash
-git add Formula/tjr-radio.rb docs/superpowers/plans/2026-08-18-tjr-radio.md
+git add Formula/traumajunkee-radio.rb docs/superpowers/plans/2026-08-18-traumajunkee-radio.md
 git commit -m "build: add local Homebrew formula"
 ```

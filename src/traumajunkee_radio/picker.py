@@ -199,7 +199,7 @@ def run_main_menu(
     playback = service.status()
     if not stations:
         stdout.write(
-            "Welcome to tjr-radio. Add your first station with one YouTube video "
+            "Welcome to traumajunkee-radio. Add your first station with one YouTube video "
             "or livestream URL.\n"
         )
 

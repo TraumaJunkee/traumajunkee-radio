@@ -1,4 +1,4 @@
-# tjr-radio Design Specification
+# traumajunkee-radio Design Specification
 
 Date: 2026-08-18
 
@@ -6,8 +6,9 @@ Status: Approved design
 
 ## Objective
 
-Build `tjr-radio`, a personal macOS command-line radio library that turns a
-single YouTube video or livestream into a named station. Downloadable videos
+Build `traumajunkee-radio`, with the shorter `tjradio` command alias, as a
+personal macOS command-line radio library that turns a single YouTube video or
+livestream into a named station. Downloadable videos
 are cached locally in YouTube's best available original audio format. Active
 livestreams are played directly without being downloaded.
 
@@ -23,7 +24,7 @@ returns the shell prompt after startup.
 - Uploading the project or Homebrew tap to a public or private remote.
 - Building a custom macOS menu bar application or media controller.
 - Transcoding downloaded audio into a uniform file format.
-- Running a permanent `tjr-radio` daemon.
+- Running a permanent `traumajunkee-radio` daemon.
 
 ## Technology and dependencies
 
@@ -35,14 +36,17 @@ library. It coordinates these Homebrew dependencies:
 - `yt-dlp` inspects YouTube sources and downloads audio.
 - `mpv` plays local files and YouTube livestreams.
 
-The `mpv` formula brings `ffmpeg` transitively. `tjr-radio` does not invoke a
+The `mpv` formula brings `ffmpeg` transitively. `traumajunkee-radio` does not invoke a
 shell to run these programs. Every subprocess receives an argument array.
 
 ## Command interface
 
 ### Interactive entry point
 
-Running `tjr-radio` with no arguments in a terminal opens the main picker. On
+`tjradio` is an exact alias for `traumajunkee-radio`; all examples and contracts
+apply to both installed command names.
+
+Running `traumajunkee-radio` with no arguments in a terminal opens the main picker. On
 the first run, when no stations exist, it prints a short introduction and
 offers to add the first station.
 
@@ -63,7 +67,7 @@ Stop playback
 delete open a station picker before prompting for the change. Deletion always
 requires confirmation in interactive mode.
 
-Running `tjr-radio` with no arguments when standard input is not a terminal is
+Running `traumajunkee-radio` with no arguments when standard input is not a terminal is
 an error. It prints a short instruction to use `list`, `play`, or
 `--agent-help` and exits without opening `fzf`.
 
@@ -72,42 +76,42 @@ an error. It prints a short instruction to use `list`, `play`, or
 The main shorthand is:
 
 ```sh
-tjr-radio "TES Morrowind Lo-Fi"
+traumajunkee-radio "TES Morrowind Lo-Fi"
 ```
 
 This searches saved stations, starts the selected station in the background,
 and returns to the shell. The explicit equivalent is:
 
 ```sh
-tjr-radio play "TES Morrowind Lo-Fi"
+traumajunkee-radio play "TES Morrowind Lo-Fi"
 ```
 
 When a query has one match, playback starts without opening the main picker.
-When an interactive terminal has multiple matches, `tjr-radio` opens a picker
+When an interactive terminal has multiple matches, `traumajunkee-radio` opens a picker
 containing only those matches. When interaction is disabled or unavailable,
 an ambiguous query prints the matching stations and returns the documented
 ambiguous-match exit status.
 
 Reserved subcommand names can still be used as station names through
-`tjr-radio play --exact NAME`.
+`traumajunkee-radio play --exact NAME`.
 
 ### Commands
 
 ```text
-tjr-radio                         Open the interactive picker
-tjr-radio QUERY                   Find and play a station
-tjr-radio play QUERY              Find and play a station
-tjr-radio add [URL] [--name NAME] Add one video or livestream
-tjr-radio list [--json]           Print saved stations without a picker
-tjr-radio status [--json]         Print playback status
-tjr-radio pause                   Pause the active player
-tjr-radio resume                  Resume the active player
-tjr-radio stop                    Stop the active player
-tjr-radio rename QUERY [--name NAME] Rename a station
-tjr-radio delete QUERY [--yes]    Delete a station and its audio
-tjr-radio --help                  Print human-oriented help
-tjr-radio --agent-help            Print the automation contract
-tjr-radio --version               Print the installed version
+traumajunkee-radio                         Open the interactive picker
+traumajunkee-radio QUERY                   Find and play a station
+traumajunkee-radio play QUERY              Find and play a station
+traumajunkee-radio add [URL] [--name NAME] Add one video or livestream
+traumajunkee-radio list [--json]           Print saved stations without a picker
+traumajunkee-radio status [--json]         Print playback status
+traumajunkee-radio pause                   Pause the active player
+traumajunkee-radio resume                  Resume the active player
+traumajunkee-radio stop                    Stop the active player
+traumajunkee-radio rename QUERY [--name NAME] Rename a station
+traumajunkee-radio delete QUERY [--yes]    Delete a station and its audio
+traumajunkee-radio --help                  Print human-oriented help
+traumajunkee-radio --agent-help            Print the automation contract
+traumajunkee-radio --version               Print the installed version
 ```
 
 `--no-interactive` is a global option. It guarantees that no picker, prompt,
@@ -125,7 +129,7 @@ nothing is playing and exits successfully.
 
 ### Human help
 
-`tjr-radio --help` documents:
+`traumajunkee-radio --help` documents:
 
 - The purpose and station model.
 - Every command and global option.
@@ -140,14 +144,14 @@ nothing is playing and exits successfully.
 - The existence and purpose of `--agent-help`.
 
 Each subcommand also supports focused help, such as
-`tjr-radio add --help`.
+`traumajunkee-radio add --help`.
 
 Human help is read-only. It does not create application directories, read the
 station registry, or change playback.
 
 ### Agent help
 
-`tjr-radio --agent-help` is a separate, read-only help surface for AI agents,
+`traumajunkee-radio --agent-help` is a separate, read-only help surface for AI agents,
 automation, and tools. It prints and exits without creating application
 directories, reading the station registry, or changing playback.
 
@@ -233,7 +237,7 @@ and contains one valid YouTube video ID. This supports standard watch URLs,
 `youtu.be` shortened links, `/live/` links, `/shorts/` links, and links with
 sharing, timestamp, tracking, or playlist parameters.
 
-After inspection, `tjr-radio` constructs and stores this canonical URL:
+After inspection, `traumajunkee-radio` constructs and stores this canonical URL:
 
 ```text
 https://www.youtube.com/watch?v=VIDEO_ID
@@ -279,7 +283,7 @@ stored.
 - `post_live` reports that YouTube is still processing the replay.
 
 Every live-station play request inspects the canonical URL again. If a previous
-livestream now reports `was_live` or `not_live`, `tjr-radio` downloads its best
+livestream now reports `was_live` or `not_live`, `traumajunkee-radio` downloads its best
 original audio and atomically converts the record into a downloaded station.
 
 ### Recovering missing audio
@@ -306,7 +310,7 @@ directory.
 Persistent data uses the macOS application-support directory:
 
 ```text
-~/Library/Application Support/tjr-radio/
+~/Library/Application Support/traumajunkee-radio/
 ├── stations.json
 ├── audio/
 │   └── VIDEO_ID.ORIGINAL_EXTENSION
@@ -317,14 +321,14 @@ Persistent data uses the macOS application-support directory:
 Runtime data uses the macOS cache directory:
 
 ```text
-~/Library/Caches/tjr-radio/
+~/Library/Caches/traumajunkee-radio/
 ├── current.json
 ├── mpv.sock
 ├── mpv.log
 └── operation.lock
 ```
 
-`TJR_RADIO_DATA_DIR` and `TJR_RADIO_CACHE_DIR` override these roots for tests
+`TRAUMAJUNKEE_RADIO_DATA_DIR` and `TRAUMAJUNKEE_RADIO_CACHE_DIR` override these roots for tests
 and controlled automation. The regular CLI help documents both overrides.
 
 The station registry has a versioned top-level object:
@@ -359,7 +363,7 @@ concurrent agent or terminal invocations from corrupting state.
 
 ## Playback architecture
 
-`tjr-radio` does not remain running after a successful start. It launches one
+`traumajunkee-radio` does not remain running after a successful start. It launches one
 detached `mpv` process with:
 
 - Standard input disconnected.
@@ -384,7 +388,7 @@ the entire playback session.
 `pause`, `resume`, `status`, and `stop` use mpv's JSON IPC protocol. `stop`
 sends a graceful quit command. Starting a new station holds the operation lock,
 stops the existing controlled player, waits for its socket to disappear, and
-then starts the replacement. This enforces exactly one active `tjr-radio`
+then starts the replacement. This enforces exactly one active `traumajunkee-radio`
 station.
 
 Runtime state records the station ID, mpv process ID, socket path, and start
@@ -394,14 +398,14 @@ alone; a fallback signal is allowed only after verifying that the current
 process command contains the exact application-owned socket argument.
 
 The mpv integration supplies macOS Control Center and menu-bar Now Playing
-controls. `tjr-radio` does not implement a separate graphical controller.
+controls. `traumajunkee-radio` does not implement a separate graphical controller.
 
 ## Failure handling
 
 - Missing dependencies name the missing executable and its Homebrew formula.
 - Unsupported or playlist-only URLs fail before any station mutation.
 - YouTube authentication, geographic, removed-video, and network errors retain
-  yt-dlp's useful summary and add a concise `tjr-radio` corrective message.
+  yt-dlp's useful summary and add a concise `traumajunkee-radio` corrective message.
 - Failed downloads never create completed station records.
 - Failed player startup leaves no claimed active station.
 - Upcoming and post-live sources return specific state messages.
@@ -414,15 +418,15 @@ controls. `tjr-radio` does not implement a separate graphical controller.
 The Git repository lives at:
 
 ```text
-/Users/adamwalton/Developer/tjr-radio
+/Users/adamwalton/Developer/traumajunkee-radio
 ```
 
 It contains application source, tests, documentation, and
-`Formula/tjr-radio.rb`. The repository is registered as the local-only
+`Formula/traumajunkee-radio.rb`. The repository is registered as the local-only
 `traumajunkee/radio` tap by using its filesystem path as the tap remote.
 Nothing is pushed to GitHub or another server.
 
-The formula is named `tjr-radio`, installs one executable into Homebrew's
+The formula is named `traumajunkee-radio`, installs one executable into Homebrew's
 `bin`, and declares the four direct dependencies listed earlier. It installs
 the Python source under the formula's `libexec` and writes a launcher bound to
 the formula's `python@3.14` interpreter.
@@ -477,7 +481,7 @@ livestream, verify:
 - Live playback does not create an audio file.
 - Playback detaches and survives shell return.
 - macOS media controls show the station and control play and pause.
-- `tjr-radio stop` exits the player cleanly.
+- `traumajunkee-radio stop` exits the player cleanly.
 - Starting another station switches players.
 - Downloaded audio loops.
 - A stopped station resumes near its saved position.
@@ -488,7 +492,7 @@ livestream, verify:
 
 The first release is complete when:
 
-1. The local tap installs `tjr-radio` and all declared dependencies without a
+1. The local tap installs `traumajunkee-radio` and all declared dependencies without a
    remote repository.
 2. A user can add one ordinary YouTube video, return to the shell, and replay
    its cached original audio by fuzzy station name.

@@ -7,11 +7,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.fakes import write_executable
-from tjr_radio.errors import DependencyError, PlayerError
-from tjr_radio.models import RuntimeState, Station
-from tjr_radio.paths import AppPaths
-from tjr_radio.player import MpvClient, PlayerController
-from tjr_radio.storage import RuntimeStore
+from traumajunkee_radio.errors import DependencyError, PlayerError
+from traumajunkee_radio.models import RuntimeState, Station
+from traumajunkee_radio.paths import AppPaths
+from traumajunkee_radio.player import MpvClient, PlayerController
+from traumajunkee_radio.storage import RuntimeStore
 
 
 class FakeMpvClient:
@@ -87,13 +87,13 @@ class FakeSocket:
 class MpvClientTests(unittest.TestCase):
     def test_command_uses_newline_terminated_json_protocol(self):
         fake_socket = FakeSocket(b'{"error":"success","data":false}\n')
-        with patch("tjr_radio.player.socket.socket", return_value=fake_socket):
-            result = MpvClient(Path("/tmp/tjr-radio.sock")).command(
+        with patch("traumajunkee_radio.player.socket.socket", return_value=fake_socket):
+            result = MpvClient(Path("/tmp/traumajunkee-radio.sock")).command(
                 ["get_property", "pause"]
             )
 
         self.assertFalse(result)
-        self.assertEqual(fake_socket.connected_to, "/tmp/tjr-radio.sock")
+        self.assertEqual(fake_socket.connected_to, "/tmp/traumajunkee-radio.sock")
         self.assertEqual(
             json.loads(fake_socket.sent.decode("utf-8")),
             {"command": ["get_property", "pause"]},
