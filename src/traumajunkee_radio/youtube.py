@@ -95,22 +95,35 @@ class YouTubeClient:
 
     def download(self, source: SourceInfo, audio_dir: Path) -> str:
         audio_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        result = self._run(
-            [
-                "--no-playlist",
-                "--format",
-                "bestaudio",
-                "--no-progress",
-                "--paths",
-                str(audio_dir),
-                "--output",
-                "%(id)s.%(ext)s",
-                "--print",
-                "after_move:filepath",
-                "--",
-                source.canonical_url,
-            ]
-        )
+        common_arguments = [
+            "--no-playlist",
+            "--format",
+            "bestaudio",
+            "--no-progress",
+            "--paths",
+            str(audio_dir),
+            "--output",
+            "%(id)s.%(ext)s",
+            "--print",
+            "after_move:filepath",
+            "--",
+            source.canonical_url,
+        ]
+        try:
+            result = self._run(common_arguments)
+        except YouTubeError as error:
+            diagnostic = str(error).casefold()
+            if "http error 403" not in diagnostic and "403: forbidden" not in diagnostic:
+                raise
+            result = self._run(
+                [
+                    "--js-runtimes",
+                    "node",
+                    "--extractor-args",
+                    "youtube:player_client=web_embedded",
+                    *common_arguments,
+                ]
+            )
         output_lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
         if not output_lines:
             raise YouTubeError("yt-dlp completed without reporting an audio file")

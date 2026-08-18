@@ -169,6 +169,13 @@ brew test traumajunkee/radio/traumajunkee-radio
 YouTube changes occasionally require a newer `yt-dlp`. Update the local
 dependencies with `brew update` and `brew upgrade yt-dlp`.
 
+If YouTube rejects a normal audio download with HTTP 403, the command retries
+once through yt-dlp's token-free embedded client while preserving the original
+audio format. Node.js is installed as a formula dependency for that fallback.
+Videos whose owners disable embedding can still require a current YouTube
+proof-of-origin solution; the final yt-dlp diagnostic is preserved in that
+case.
+
 If a saved downloaded file is missing, the next play inspects the canonical
 source and downloads it again when the video is available. If a livestream is
 upcoming or its replay is still processing, the command explains that state

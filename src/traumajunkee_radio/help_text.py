@@ -90,6 +90,7 @@ youtu.be, shorts, and live URLs, including sharing and tracking parameters.
 Playlist processing is disabled. Downloadable audio is stored locally; an
 active livestream is not downloaded. delete removes the station and any
 managed audio. The explicit --yes flag is mandatory for noninteractive delete.
+HTTP 403 downloads are retried once with yt-dlp's token-free embedded client.
 
 Output rules
   Successful results go to stdout. Diagnostics and progress go to stderr.

@@ -140,6 +140,61 @@ print(completed)
         self.assertNotIn("--audio-format", invocation)
         self.assertEqual(invocation[-2:], ["--", source.canonical_url])
 
+    def test_download_retries_403_with_token_free_embedded_client(self):
+        executable = write_executable(
+            self.root / "retry-yt-dlp",
+            python_executable(
+                f"""
+import json
+import pathlib
+import sys
+
+invocations_path = pathlib.Path({str(self.invocations_path)!r})
+with invocations_path.open("a", encoding="utf-8") as handle:
+    handle.write(json.dumps(sys.argv[1:]) + "\\n")
+if "youtube:player_client=web_embedded" not in sys.argv:
+    print("ERROR: unable to download video data: HTTP Error 403: Forbidden", file=sys.stderr)
+    raise SystemExit(1)
+audio_dir = pathlib.Path(sys.argv[sys.argv.index("--paths") + 1])
+completed = audio_dir / "abcdefghijk.m4a"
+completed.write_bytes(b"audio")
+print(completed)
+"""
+            ),
+        )
+        source = SourceInfo(
+            youtube_id="abcdefghijk",
+            canonical_url="https://www.youtube.com/watch?v=abcdefghijk",
+            title="Original title",
+            live_status="not_live",
+        )
+
+        filename = YouTubeClient(executable=str(executable)).download(
+            source, self.paths.audio_dir
+        )
+
+        self.assertEqual(filename, "abcdefghijk.m4a")
+        invocations = self.invocations()
+        self.assertEqual(len(invocations), 2)
+        self.assertNotIn("--extractor-args", invocations[0])
+        self.assertIn("--js-runtimes", invocations[1])
+        self.assertIn("node", invocations[1])
+        self.assertIn("youtube:player_client=web_embedded", invocations[1])
+
+    def test_download_does_not_retry_non_403_failures(self):
+        executable = self.make_fake_ytdlp(exit_code=1, stderr="Video unavailable")
+        source = SourceInfo(
+            youtube_id="abcdefghijk",
+            canonical_url="https://www.youtube.com/watch?v=abcdefghijk",
+            title="Original title",
+            live_status="not_live",
+        )
+
+        with self.assertRaisesRegex(YouTubeError, "Video unavailable"):
+            YouTubeClient(executable=str(executable)).download(source, self.paths.audio_dir)
+
+        self.assertEqual(len(self.invocations()), 1)
+
     def test_download_rejects_reported_path_outside_audio_directory(self):
         outside = self.root / "outside.webm"
         executable = write_executable(
