@@ -1,0 +1,8 @@
+[project]
+name = "tjr-radio"
+version = "0.1.0"
+description = "Personal YouTube audio station manager for macOS"
+requires-python = ">=3.14"
+
+[tool.unittest]
+start-directory = "tests"
