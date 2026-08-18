@@ -7,11 +7,12 @@ class TraumajunkeeRadio < Formula
   url "file:///Users/adamwalton/Developer/traumajunkee-radio",
       using:    :git,
       tag:      "v0.1.0",
-      revision: "b425942aeba57fec5782630cca892c975df30345"
+      revision: "d18296706dd96014b09445631c525e02ef8dc8df"
   license "MIT"
 
   depends_on "fzf"
   depends_on "mpv"
+  depends_on "node"
   depends_on "python@3.14"
   depends_on "yt-dlp"
 
