@@ -9,11 +9,26 @@ from tjr_radio.app import AddResult, PlayResult
 from tjr_radio.cli import main, normalize_argv
 from tjr_radio.errors import AmbiguousMatchError, ExitCode, NotFoundError
 from tjr_radio.models import PlaybackStatus, Station
+from tjr_radio.picker import PickerItem
 
 
 class NonInteractiveInput(io.StringIO):
     def isatty(self) -> bool:
         return False
+
+
+class InteractiveInput(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
+class ScriptedPicker:
+    def __init__(self, selections: list[str]) -> None:
+        self.selections = selections
+
+    def select(self, items, prompt):
+        wanted = self.selections.pop(0)
+        return next(item for item in items if item.label == wanted)
 
 
 class FakeService:
@@ -31,7 +46,10 @@ class FakeService:
         self.calls.append(("play", query, exact))
         if self.play_error:
             raise self.play_error
-        station = self.stations[0]
+        station = next(
+            (item for item in self.stations if item.name.casefold() == query.casefold()),
+            self.stations[0],
+        )
         status = PlaybackStatus(
             state="playing",
             youtube_id=station.youtube_id,
@@ -104,6 +122,8 @@ class CliTests(unittest.TestCase):
         *,
         service: FakeService | None = None,
         service_factory=None,
+        stdin=None,
+        picker_factory=None,
     ) -> tuple[int, str, str]:
         stdout = io.StringIO()
         stderr = io.StringIO()
@@ -113,8 +133,9 @@ class CliTests(unittest.TestCase):
             code = main(
                 argv,
                 environ=self.environment,
-                stdin=NonInteractiveInput(),
+                stdin=stdin or NonInteractiveInput(),
                 service_factory=factory,
+                picker_factory=picker_factory,
             )
         return code, stdout.getvalue(), stderr.getvalue()
 
@@ -266,6 +287,81 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, ExitCode.NOT_FOUND)
         self.assertEqual(stdout, "")
         self.assertIn("No saved station", stderr)
+
+    def test_no_arguments_in_tty_opens_main_picker(self):
+        picker = ScriptedPicker(["Morrowind Lo-Fi"])
+
+        code, stdout, stderr = self.run_cli(
+            [],
+            stdin=InteractiveInput(),
+            picker_factory=lambda: picker,
+        )
+
+        self.assertEqual(code, 0)
+        self.assertIn(("play", "Morrowind Lo-Fi", True), self.service.calls)
+        self.assertIn("Playing: Morrowind Lo-Fi", stdout)
+        self.assertEqual(stderr, "")
+
+    def test_no_interactive_never_constructs_picker(self):
+        code, stdout, stderr = self.run_cli(
+            ["--no-interactive"],
+            stdin=InteractiveInput(),
+            picker_factory=lambda: self.fail("picker initialized"),
+        )
+
+        self.assertEqual(code, ExitCode.USAGE)
+        self.assertEqual(stdout, "")
+        self.assertIn("No command supplied", stderr)
+
+    def test_interactive_ambiguous_play_uses_narrowed_picker(self):
+        service = FakeService([self.station, self.other])
+        service.play_error = AmbiguousMatchError("morrowind", service.stations)
+        original_play = service.play
+
+        def play_once(query, *, exact=False):
+            if not exact:
+                return original_play(query, exact=exact)
+            service.play_error = None
+            return original_play(query, exact=exact)
+
+        service.play = play_once
+        picker = ScriptedPicker(["Morrowind Ambience"])
+
+        code, stdout, stderr = self.run_cli(
+            ["play", "morrowind"],
+            service=service,
+            stdin=InteractiveInput(),
+            picker_factory=lambda: picker,
+        )
+
+        self.assertEqual(code, 0)
+        self.assertIn(("play", "Morrowind Ambience", True), service.calls)
+        self.assertIn("Playing: Morrowind Ambience", stdout)
+        self.assertEqual(stderr, "")
+
+    def test_interactive_add_prompts_for_missing_values(self):
+        code, stdout, stderr = self.run_cli(
+            ["add"],
+            stdin=InteractiveInput("https://youtu.be/abcdefghijk\nMorrowind Lo-Fi\n"),
+            picker_factory=lambda: ScriptedPicker([]),
+        )
+
+        self.assertEqual(code, 0)
+        self.assertIn(("add", "https://youtu.be/abcdefghijk", "Morrowind Lo-Fi"), self.service.calls)
+        self.assertIn("Saved: Morrowind Lo-Fi", stdout)
+        self.assertEqual(stderr, "")
+
+    def test_interactive_delete_can_confirm_without_yes_flag(self):
+        code, stdout, stderr = self.run_cli(
+            ["delete", "Morrowind"],
+            stdin=InteractiveInput("yes\n"),
+            picker_factory=lambda: ScriptedPicker([]),
+        )
+
+        self.assertEqual(code, 0)
+        self.assertIn(("delete", "Morrowind", False), self.service.calls)
+        self.assertIn("Deleted: Morrowind Lo-Fi", stdout)
+        self.assertEqual(stderr, "")
 
 
 if __name__ == "__main__":

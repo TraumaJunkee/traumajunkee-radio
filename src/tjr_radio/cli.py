@@ -18,6 +18,7 @@ from .errors import (
 )
 from .help_text import AGENT_HELP, HUMAN_DESCRIPTION, HUMAN_EPILOG
 from .paths import AppPaths
+from .picker import FzfPicker, Picker, run_add, run_main_menu, select_station
 
 
 COMMANDS = {"play", "add", "list", "status", "pause", "resume", "stop", "rename", "delete"}
@@ -97,7 +98,22 @@ def _print_status(status: object) -> None:
         print(f"Playing: {status.station_name}")
 
 
-def _run_command(args: argparse.Namespace, service: RadioService, stdin: TextIO) -> int:
+def _interactive_value(label: str, stdin: TextIO) -> str:
+    print(label, end="", flush=True)
+    value = stdin.readline().strip()
+    if not value:
+        raise UsageError(f"A value is required for {label.rstrip(': ')}")
+    return value
+
+
+def _run_command(
+    args: argparse.Namespace,
+    service: RadioService,
+    stdin: TextIO,
+    *,
+    interactive: bool,
+    get_picker: Callable[[], Picker],
+) -> int:
     command = args.command
     if command == "list":
         stations = service.list_stations()
@@ -122,6 +138,15 @@ def _run_command(args: argparse.Namespace, service: RadioService, stdin: TextIO)
         return ExitCode.OK
 
     if command == "add":
+        if interactive:
+            return run_add(
+                service,
+                get_picker(),
+                stdin=stdin,
+                stdout=sys.stdout,
+                url=args.url,
+                name=args.name,
+            )
         if not args.url or not args.name:
             raise UsageError("add requires URL and --name when interaction is unavailable")
         result = service.add(args.url, args.name)
@@ -129,6 +154,8 @@ def _run_command(args: argparse.Namespace, service: RadioService, stdin: TextIO)
         return ExitCode.OK
 
     if command == "rename":
+        if not args.name and interactive:
+            args.name = _interactive_value("New station name: ", stdin)
         if not args.name:
             raise UsageError("rename requires --name when interaction is unavailable")
         station = service.rename(" ".join(args.query), args.name, exact=args.exact)
@@ -137,7 +164,12 @@ def _run_command(args: argparse.Namespace, service: RadioService, stdin: TextIO)
 
     if command == "delete":
         if not args.yes:
-            raise ConfirmationRequiredError("delete requires --yes when interaction is unavailable")
+            if not interactive:
+                raise ConfirmationRequiredError("delete requires --yes when interaction is unavailable")
+            confirmation = _interactive_value("Delete the matched station and its audio? [y/N]: ", stdin)
+            if confirmation.casefold() not in {"y", "yes"}:
+                print("Deletion cancelled.")
+                return ExitCode.OK
         station = service.delete(" ".join(args.query), exact=args.exact)
         print(f"Deleted: {station.name}")
         return ExitCode.OK
@@ -147,9 +179,9 @@ def _run_command(args: argparse.Namespace, service: RadioService, stdin: TextIO)
         _print_status(status)
         return ExitCode.OK
 
-    if args.no_interactive or not stdin.isatty():
+    if not interactive:
         raise UsageError("No command supplied. Use list, play QUERY, or --agent-help")
-    raise UsageError("Interactive picker is not available yet")
+    return run_main_menu(service, get_picker(), stdin=stdin, stdout=sys.stdout)
 
 
 def main(
@@ -158,6 +190,7 @@ def main(
     environ: Mapping[str, str] | None = None,
     stdin: TextIO | None = None,
     service_factory: Callable[[AppPaths], RadioService] | None = None,
+    picker_factory: Callable[[], Picker] | None = None,
 ) -> int:
     arguments = normalize_argv(sys.argv[1:] if argv is None else argv)
     input_stream = sys.stdin if stdin is None else stdin
@@ -176,11 +209,57 @@ def main(
         return int(error.code)
 
     factory = service_factory or RadioService
+    make_picker = picker_factory or FzfPicker
+    selected_picker: Picker | None = None
+
+    def get_picker() -> Picker:
+        nonlocal selected_picker
+        if selected_picker is None:
+            selected_picker = make_picker()
+        return selected_picker
+
     try:
         paths = AppPaths.from_environment(os.environ if environ is None else environ)
         service = factory(paths)
-        return int(_run_command(args, service, input_stream))
+        interactive = not args.no_interactive and input_stream.isatty()
+        return int(
+            _run_command(
+                args,
+                service,
+                input_stream,
+                interactive=interactive,
+                get_picker=get_picker,
+            )
+        )
     except AmbiguousMatchError as error:
+        if not args.no_interactive and input_stream.isatty():
+            station = select_station(error.candidates, get_picker(), prompt="Match> ")
+            if station is None:
+                return int(ExitCode.OK)
+            try:
+                if args.command == "play":
+                    result = service.play(station.name, exact=True)
+                    print(f"Playing: {result.station.name}")
+                elif args.command == "rename":
+                    new_name = args.name or _interactive_value("New station name: ", input_stream)
+                    renamed = service.rename(station.name, new_name, exact=True)
+                    print(f"Renamed: {renamed.name}")
+                elif args.command == "delete":
+                    if not args.yes:
+                        confirmation = _interactive_value(
+                            f"Delete '{station.name}' and its audio? [y/N]: ", input_stream
+                        )
+                        if confirmation.casefold() not in {"y", "yes"}:
+                            print("Deletion cancelled.")
+                            return int(ExitCode.OK)
+                    deleted = service.delete(station.name, exact=True)
+                    print(f"Deleted: {deleted.name}")
+                else:
+                    raise error
+                return int(ExitCode.OK)
+            except TjrRadioError as selected_error:
+                print(f"Error: {selected_error}", file=sys.stderr)
+                return int(selected_error.exit_code)
         for station in error.candidates:
             print(station.name)
         print(f"Error: {error}", file=sys.stderr)
