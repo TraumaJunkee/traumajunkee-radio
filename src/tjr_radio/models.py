@@ -97,6 +97,33 @@ class Station:
     def with_name(self, name: str, *, now: str) -> Station:
         return replace(self, name=clean_station_name(name), updated_at=now)
 
+    def with_live_source(self, *, live_status: str, source_title: str, now: str) -> Station:
+        return replace(
+            self,
+            live_status=live_status,
+            source_title=source_title,
+            updated_at=now,
+            last_checked_at=now,
+        )
+
+    def as_downloaded(
+        self,
+        *,
+        audio_filename: str,
+        live_status: str,
+        source_title: str,
+        now: str,
+    ) -> Station:
+        return replace(
+            self,
+            kind="downloaded",
+            live_status=live_status,
+            audio_filename=audio_filename,
+            source_title=source_title,
+            updated_at=now,
+            last_checked_at=now,
+        )
+
     def to_dict(self) -> dict[str, object]:
         return {
             "youtube_id": self.youtube_id,

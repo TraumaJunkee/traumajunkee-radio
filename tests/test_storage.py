@@ -1,5 +1,6 @@
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -95,6 +96,21 @@ class StorageTests(unittest.TestCase):
     def test_operation_lock_is_reentrant_for_sequential_callers(self):
         with operation_lock(self.paths):
             self.assertTrue(self.paths.lock_file.exists())
+
+    def test_store_mutation_can_run_inside_operation_lock(self):
+        completed = threading.Event()
+
+        def mutate() -> None:
+            with operation_lock(self.paths):
+                self.store.add(self.station())
+            completed.set()
+
+        worker = threading.Thread(target=mutate, daemon=True)
+        worker.start()
+        worker.join(timeout=1.0)
+
+        self.assertTrue(completed.is_set(), "nested operation lock deadlocked")
+        self.assertEqual(self.store.list(), [self.station()])
         with operation_lock(self.paths):
             self.assertTrue(self.paths.lock_file.exists())
 

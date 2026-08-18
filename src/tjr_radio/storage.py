@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 import tempfile
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
@@ -14,6 +15,9 @@ from .paths import AppPaths
 
 
 SCHEMA_VERSION = 1
+_LOCKS_GUARD = threading.Lock()
+_PROCESS_LOCKS: dict[str, threading.RLock] = {}
+_LOCK_STATE = threading.local()
 
 
 def _atomic_json_write(path: Path, payload: dict[str, object]) -> None:
@@ -39,14 +43,33 @@ def _atomic_json_write(path: Path, payload: dict[str, object]) -> None:
 
 @contextmanager
 def operation_lock(paths: AppPaths) -> Iterator[None]:
-    paths.ensure_cache_dir()
-    with paths.lock_file.open("a+", encoding="utf-8") as handle:
+    key = str(paths.lock_file.resolve())
+    with _LOCKS_GUARD:
+        process_lock = _PROCESS_LOCKS.setdefault(key, threading.RLock())
+    with process_lock:
+        held: dict[str, tuple[int, object]] = getattr(_LOCK_STATE, "held", {})
+        _LOCK_STATE.held = held
+        if key in held:
+            depth, handle = held[key]
+            held[key] = (depth + 1, handle)
+            try:
+                yield
+            finally:
+                new_depth, current_handle = held[key]
+                held[key] = (new_depth - 1, current_handle)
+            return
+
+        paths.ensure_cache_dir()
+        handle = paths.lock_file.open("a+", encoding="utf-8")
         os.chmod(paths.lock_file, 0o600)
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        held[key] = (1, handle)
         try:
             yield
         finally:
+            held.pop(key, None)
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            handle.close()
 
 
 class StationStore:
@@ -148,4 +171,3 @@ class RuntimeStore:
 
     def clear(self) -> None:
         self.paths.runtime.unlink(missing_ok=True)
-
