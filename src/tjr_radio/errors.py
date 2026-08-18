@@ -29,3 +29,14 @@ class UnsafePathError(StorageError):
 class ConflictError(TjrRadioError):
     exit_code = ExitCode.CONFLICT
 
+
+class DependencyError(TjrRadioError):
+    exit_code = ExitCode.OPERATION_FAILED
+
+
+class UnsupportedSourceError(TjrRadioError):
+    exit_code = ExitCode.USAGE
+
+
+class YouTubeError(TjrRadioError):
+    exit_code = ExitCode.OPERATION_FAILED
