@@ -28,30 +28,49 @@ class MpvClient:
         self.timeout = timeout
 
     def command(self, command: list[object]) -> object:
-        payload = json.dumps({"command": command}, separators=(",", ":")).encode("utf-8") + b"\n"
+        request_id = 1
+        payload = (
+            json.dumps(
+                {"command": command, "request_id": request_id},
+                separators=(",", ":"),
+            ).encode("utf-8")
+            + b"\n"
+        )
         client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         client.settimeout(self.timeout)
         try:
             client.connect(str(self.socket_path))
             client.sendall(payload)
-            response = b""
-            while not response.endswith(b"\n"):
-                chunk = client.recv(4096)
-                if not chunk:
-                    break
-                response += chunk
+            buffer = b""
+            while True:
+                while b"\n" not in buffer:
+                    chunk = client.recv(4096)
+                    if not chunk:
+                        raise PlayerError(
+                            "The background player closed before returning a control response"
+                        )
+                    buffer += chunk
+                response, buffer = buffer.split(b"\n", 1)
+                if not response.strip():
+                    continue
+                try:
+                    decoded = json.loads(response.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                    raise PlayerError(
+                        "The background player returned an invalid control response"
+                    ) from error
+                if not isinstance(decoded, dict):
+                    raise PlayerError("The background player returned an invalid control response")
+                if decoded.get("request_id") != request_id:
+                    continue
+                if decoded.get("error") != "success":
+                    detail = decoded.get("error", "unknown error")
+                    raise PlayerError(f"The background player rejected a control command: {detail}")
+                return decoded.get("data")
         except (OSError, TimeoutError) as error:
             raise PlayerError(f"Could not contact the background player: {error}") from error
         finally:
             client.close()
-        try:
-            decoded = json.loads(response.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise PlayerError("The background player returned an invalid control response") from error
-        if not isinstance(decoded, dict) or decoded.get("error") != "success":
-            detail = decoded.get("error", "unknown error") if isinstance(decoded, dict) else "unknown error"
-            raise PlayerError(f"The background player rejected a control command: {detail}")
-        return decoded.get("data")
 
 
 class PlayerController:
@@ -234,9 +253,11 @@ class PlayerController:
                 except OSError as error:
                     raise PlayerError(f"Could not stop the background player: {error}") from error
         deadline = time.monotonic() + self.stop_timeout
-        while self.paths.socket.exists() and time.monotonic() < deadline:
+        process_running = self._process_matches_socket(runtime)
+        while process_running and time.monotonic() < deadline:
             time.sleep(0.05)
-        if self.paths.socket.exists() and self._process_matches_socket(runtime):
+            process_running = self._process_matches_socket(runtime)
+        if process_running:
             try:
                 os.kill(runtime.pid, signal.SIGTERM)
             except ProcessLookupError:

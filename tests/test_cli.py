@@ -176,7 +176,7 @@ class CliTests(unittest.TestCase):
         )
 
         self.assertEqual(code, 0)
-        self.assertEqual(stdout, "traumajunkee-radio 0.1.0\n")
+        self.assertEqual(stdout, "traumajunkee-radio 0.1.1\n")
         self.assertEqual(stderr, "")
 
     def test_list_plain_prints_one_station_name_per_line(self):

@@ -85,8 +85,12 @@ class FakeSocket:
 
 
 class MpvClientTests(unittest.TestCase):
-    def test_command_uses_newline_terminated_json_protocol(self):
-        fake_socket = FakeSocket(b'{"error":"success","data":false}\n')
+    def test_command_matches_reply_by_request_id_while_ignoring_events(self):
+        fake_socket = FakeSocket(
+            b'{"error":"success","data":"wrong reply","request_id":999}\n'
+            b'{"event":"start-file","playlist_entry_id":1}\n'
+            b'{"error":"success","data":false,"request_id":1}\n'
+        )
         with patch("traumajunkee_radio.player.socket.socket", return_value=fake_socket):
             result = MpvClient(Path("/tmp/traumajunkee-radio.sock")).command(
                 ["get_property", "pause"]
@@ -96,7 +100,7 @@ class MpvClientTests(unittest.TestCase):
         self.assertEqual(fake_socket.connected_to, "/tmp/traumajunkee-radio.sock")
         self.assertEqual(
             json.loads(fake_socket.sent.decode("utf-8")),
-            {"command": ["get_property", "pause"]},
+            {"command": ["get_property", "pause"], "request_id": 1},
         )
         self.assertTrue(fake_socket.sent.endswith(b"\n"))
 
@@ -181,6 +185,32 @@ class PlayerControllerTests(unittest.TestCase):
     def test_stop_is_idempotent(self):
         self.assertEqual(self.controller.stop().state, "stopped")
         self.assertEqual(self.controller.stop().state, "stopped")
+
+    def test_stop_does_not_wait_for_stale_socket_after_process_exits(self):
+        self.paths.ensure_cache_dir()
+        self.paths.socket.write_text("stale", encoding="utf-8")
+        self.runtime_store.write(
+            RuntimeState(
+                youtube_id="abcdefghijk",
+                station_name="Morrowind Lo-Fi",
+                kind="downloaded",
+                pid=999_999,
+                socket_path=str(self.paths.socket),
+                started_at="2026-08-18T18:00:00Z",
+                state="playing",
+            )
+        )
+
+        with (
+            patch("traumajunkee_radio.player.time.monotonic", side_effect=[100.0, 100.0, 105.0]),
+            patch("traumajunkee_radio.player.time.sleep") as sleep,
+        ):
+            status = self.controller.stop()
+
+        self.assertEqual(status.state, "stopped")
+        sleep.assert_not_called()
+        self.assertIsNone(self.runtime_store.read())
+        self.assertFalse(self.paths.socket.exists())
 
     def test_status_cleans_stale_runtime_state_and_socket(self):
         self.paths.ensure_cache_dir()
