@@ -42,7 +42,7 @@ class StorageTests(unittest.TestCase):
 
         self.assertEqual(self.store.list(), [station])
         payload = json.loads(self.paths.registry.read_text(encoding="utf-8"))
-        self.assertEqual(payload["schema_version"], 1)
+        self.assertEqual(payload["schema_version"], 2)
         self.assertEqual(payload["stations"], [station.to_dict()])
         self.assertEqual(list(self.paths.data_dir.glob(".stations.json.*")), [])
 
@@ -70,6 +70,43 @@ class StorageTests(unittest.TestCase):
 
         self.assertEqual(self.store.list(), [renamed])
         self.assertEqual(deleted, second)
+
+    def test_version_one_registry_reads_back_with_no_play_history(self):
+        self.paths.ensure_data_dirs()
+        legacy = self.station().to_dict()
+        legacy.pop("last_played_at")
+        self.paths.registry.write_text(
+            json.dumps({"schema_version": 1, "stations": [legacy]}),
+            encoding="utf-8",
+        )
+
+        stations = self.store.list()
+
+        self.assertEqual([item.name for item in stations], ["TES Morrowind Lo-Fi"])
+        self.assertIsNone(stations[0].last_played_at)
+
+    def test_the_next_mutation_rewrites_a_version_one_registry_as_version_two(self):
+        self.paths.ensure_data_dirs()
+        legacy = self.station().to_dict()
+        legacy.pop("last_played_at")
+        self.paths.registry.write_text(
+            json.dumps({"schema_version": 1, "stations": [legacy]}),
+            encoding="utf-8",
+        )
+
+        self.store.add(self.station(youtube_id="lmnopqrstuv", name="Claude FM"))
+
+        payload = json.loads(self.paths.registry.read_text(encoding="utf-8"))
+        self.assertEqual(payload["schema_version"], 2)
+        self.assertTrue(all("last_played_at" in record for record in payload["stations"]))
+
+    def test_a_played_station_survives_a_registry_round_trip(self):
+        played = self.station().with_last_played(now="2026-08-21T09:00:00Z")
+
+        self.store.add(played)
+
+        self.assertEqual(self.store.list(), [played])
+        self.assertEqual(self.store.list()[0].last_played_at, "2026-08-21T09:00:00Z")
 
     def test_unknown_schema_is_rejected(self):
         self.paths.ensure_data_dirs()

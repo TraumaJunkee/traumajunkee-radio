@@ -5,11 +5,12 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
+from traumajunkee_radio import __version__
 from traumajunkee_radio.app import AddResult, PlayResult
 from traumajunkee_radio.cli import main, normalize_argv
-from traumajunkee_radio.errors import AmbiguousMatchError, ExitCode, NotFoundError
+from traumajunkee_radio.errors import AmbiguousMatchError, ExitCode, NotFoundError, PlayerError
 from traumajunkee_radio.models import PlaybackStatus, Station
-from traumajunkee_radio.picker import PickerItem
+from traumajunkee_radio.picker import PickerItem, PickerResult
 
 
 class NonInteractiveInput(io.StringIO):
@@ -23,12 +24,27 @@ class InteractiveInput(io.StringIO):
 
 
 class ScriptedPicker:
-    def __init__(self, selections: list[str]) -> None:
+    def __init__(self, selections: list[object]) -> None:
         self.selections = selections
+        self.menus: list[list[PickerItem]] = []
+        self.prompts: list[str] = []
+        self.headers: list[str | None] = []
+        self.expected: list[tuple[str, ...]] = []
 
-    def select(self, items, prompt):
+    def select(self, items, prompt, *, header=None, expect=()):
+        available = list(items)
+        self.menus.append(available)
+        self.prompts.append(prompt)
+        self.headers.append(header)
+        self.expected.append(tuple(expect))
         wanted = self.selections.pop(0)
-        return next(item for item in items if item.label == wanted)
+        if wanted is None:
+            return None
+        if isinstance(wanted, tuple):
+            _marker, pressed = wanted
+            return PickerResult(item=None, key=pressed)
+        item = next(entry for entry in available if entry.label == wanted)
+        return PickerResult(item=item)
 
 
 class FakeService:
@@ -36,6 +52,7 @@ class FakeService:
         self.stations = stations
         self.calls: list[tuple[object, ...]] = []
         self.play_error: Exception | None = None
+        self.restart_error: Exception | None = None
         self.playback_status = PlaybackStatus.stopped()
 
     def list_stations(self) -> list[Station]:
@@ -76,9 +93,23 @@ class FakeService:
         self.calls.append(("resume",))
         return self.playback_status
 
+    def restart(self) -> PlaybackStatus:
+        self.calls.append(("restart",))
+        if self.restart_error:
+            raise self.restart_error
+        return self.playback_status
+
     def stop(self) -> PlaybackStatus:
         self.calls.append(("stop",))
         return PlaybackStatus.stopped()
+
+    def search(self, query: str, *, exact: bool = False) -> list[Station]:
+        self.calls.append(("search", query, exact))
+        return [
+            item
+            for item in self.stations
+            if query.casefold() in item.name.casefold()
+        ]
 
     def rename(self, query: str, name: str, *, exact: bool = False) -> Station:
         self.calls.append(("rename", query, name, exact))
@@ -176,7 +207,7 @@ class CliTests(unittest.TestCase):
         )
 
         self.assertEqual(code, 0)
-        self.assertEqual(stdout, "traumajunkee-radio 0.1.1\n")
+        self.assertEqual(stdout, f"traumajunkee-radio {__version__}\n")
         self.assertEqual(stderr, "")
 
     def test_list_plain_prints_one_station_name_per_line(self):
@@ -193,7 +224,7 @@ class CliTests(unittest.TestCase):
 
         self.assertEqual(code, 0)
         payload = json.loads(stdout)
-        self.assertEqual(payload["schema_version"], 1)
+        self.assertEqual(payload["schema_version"], 2)
         self.assertEqual(payload["stations"], [self.station.to_dict()])
         self.assertEqual(stderr, "")
 
@@ -290,7 +321,7 @@ class CliTests(unittest.TestCase):
         self.assertIn("No saved station", stderr)
 
     def test_no_arguments_in_tty_opens_main_picker(self):
-        picker = ScriptedPicker(["Morrowind Lo-Fi"])
+        picker = ScriptedPicker(["Morrowind Lo-Fi", "Quit"])
 
         code, stdout, stderr = self.run_cli(
             [],
@@ -363,6 +394,79 @@ class CliTests(unittest.TestCase):
         self.assertIn(("delete", "Morrowind", False), self.service.calls)
         self.assertIn("Deleted: Morrowind Lo-Fi", stdout)
         self.assertEqual(stderr, "")
+
+
+    def test_new_commands_are_not_mistaken_for_station_queries(self):
+        self.assertEqual(normalize_argv(["search", "morr"]), ["search", "morr"])
+        self.assertEqual(normalize_argv(["restart"]), ["restart"])
+        self.assertEqual(normalize_argv(["morr"]), ["play", "morr"])
+
+    def test_search_prints_matches_without_playing(self):
+        code, stdout, stderr = self.run_cli(["search", "morrowind"])
+
+        self.assertEqual(code, ExitCode.OK)
+        self.assertEqual(stdout, "Morrowind Lo-Fi\n")
+        self.assertEqual(stderr, "")
+        self.assertIn(("search", "morrowind", False), self.service.calls)
+        self.assertNotIn(("play", "morrowind", False), self.service.calls)
+
+    def test_search_json_is_one_versioned_document(self):
+        code, stdout, _stderr = self.run_cli(["search", "morrowind", "--json"])
+
+        payload = json.loads(stdout)
+        self.assertEqual(code, ExitCode.OK)
+        self.assertEqual(payload["schema_version"], 2)
+        self.assertEqual(payload["query"], "morrowind")
+        self.assertEqual([item["name"] for item in payload["stations"]], ["Morrowind Lo-Fi"])
+        self.assertIn("last_played_at", payload["stations"][0])
+
+    def test_search_with_no_match_succeeds_quietly(self):
+        code, stdout, stderr = self.run_cli(["search", "nothing", "--json"])
+
+        self.assertEqual(code, ExitCode.OK)
+        self.assertEqual(json.loads(stdout)["stations"], [])
+        self.assertEqual(stderr, "")
+
+        plain_code, plain_stdout, _err = self.run_cli(["search", "nothing"])
+        self.assertEqual(plain_code, ExitCode.OK)
+        self.assertEqual(plain_stdout, "")
+
+    def test_search_exact_is_forwarded(self):
+        self.run_cli(["search", "Morrowind Lo-Fi", "--exact"])
+        self.assertIn(("search", "Morrowind Lo-Fi", True), self.service.calls)
+
+    def test_restart_reports_playback_state(self):
+        self.service.playback_status = PlaybackStatus(
+            state="playing",
+            youtube_id=self.station.youtube_id,
+            station_name=self.station.name,
+            kind=self.station.kind,
+            paused=False,
+            started_at="2026-08-18T18:00:00Z",
+        )
+
+        code, stdout, stderr = self.run_cli(["restart"])
+
+        self.assertEqual(code, ExitCode.OK)
+        self.assertIn(("restart",), self.service.calls)
+        self.assertEqual(stdout, "Playing: Morrowind Lo-Fi\n")
+        self.assertEqual(stderr, "")
+
+    def test_restart_on_a_live_station_fails_with_a_playback_status(self):
+        self.service.restart_error = PlayerError("A live station cannot start over")
+
+        code, stdout, stderr = self.run_cli(["restart"])
+
+        self.assertEqual(code, ExitCode.OPERATION_FAILED)
+        self.assertEqual(stdout, "")
+        self.assertIn("cannot start over", stderr)
+
+    def test_agent_help_documents_the_new_commands(self):
+        _code, stdout, _stderr = self.run_cli(["--agent-help"])
+
+        self.assertIn("search", stdout)
+        self.assertIn("restart", stdout)
+        self.assertIn('"schema_version": 2', stdout)
 
 
 if __name__ == "__main__":

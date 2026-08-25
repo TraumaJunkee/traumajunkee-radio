@@ -14,7 +14,8 @@ from .models import RuntimeState, Station
 from .paths import AppPaths
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+SUPPORTED_SCHEMA_VERSIONS = (1, 2)
 _LOCKS_GUARD = threading.Lock()
 _PROCESS_LOCKS: dict[str, threading.RLock] = {}
 _LOCK_STATE = threading.local()
@@ -39,6 +40,12 @@ def _atomic_json_write(path: Path, payload: dict[str, object]) -> None:
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def _migrate_record(record: Any, version: int) -> Any:
+    if version < 2 and isinstance(record, dict):
+        return {**record, "last_played_at": None}
+    return record
 
 
 @contextmanager
@@ -81,12 +88,13 @@ class StationStore:
             return []
         try:
             payload: Any = json.loads(self.paths.registry.read_text(encoding="utf-8"))
-            if not isinstance(payload, dict) or payload.get("schema_version") != SCHEMA_VERSION:
+            version = payload.get("schema_version") if isinstance(payload, dict) else None
+            if version not in SUPPORTED_SCHEMA_VERSIONS:
                 raise StorageError("Unsupported station registry schema")
             records = payload.get("stations")
             if not isinstance(records, list):
                 raise StorageError("Station registry does not contain a station list")
-            return [Station.from_dict(record) for record in records]
+            return [Station.from_dict(_migrate_record(record, version)) for record in records]
         except StorageError:
             raise
         except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:

@@ -31,6 +31,7 @@ class Station:
     created_at: str
     updated_at: str
     last_checked_at: str
+    last_played_at: str | None = None
 
     def __post_init__(self) -> None:
         if not YOUTUBE_ID_RE.fullmatch(self.youtube_id):
@@ -44,6 +45,8 @@ class Station:
             raise ValueError("Live stations cannot have an audio filename")
         if self.kind == "downloaded" and not self.audio_filename:
             raise ValueError("Downloaded stations require an audio filename")
+        if self.last_played_at is not None and not isinstance(self.last_played_at, str):
+            raise ValueError("Station last_played_at must be a timestamp string or null")
 
     @classmethod
     def downloaded(
@@ -97,6 +100,9 @@ class Station:
     def with_name(self, name: str, *, now: str) -> Station:
         return replace(self, name=clean_station_name(name), updated_at=now)
 
+    def with_last_played(self, *, now: str) -> Station:
+        return replace(self, last_played_at=now)
+
     def with_live_source(self, *, live_status: str, source_title: str, now: str) -> Station:
         return replace(
             self,
@@ -136,6 +142,7 @@ class Station:
             "created_at": self.created_at,
             "updated_at": self.updated_at,
             "last_checked_at": self.last_checked_at,
+            "last_played_at": self.last_played_at,
         }
 
     @classmethod
@@ -151,6 +158,7 @@ class Station:
             "created_at",
             "updated_at",
             "last_checked_at",
+            "last_played_at",
         }
         if set(data) != required:
             raise ValueError("Station record has missing or unexpected fields")

@@ -154,11 +154,16 @@ class RadioService:
                 station, media, downloaded_now = self._prepare_downloaded(station)
             self.player.stop()
             status = self.player.start(station, media)
+            station = station.with_last_played(now=self.clock())
+            self.store.replace(station)
             return PlayResult(
                 station=station,
                 status=status,
                 downloaded_now=downloaded_now,
             )
+
+    def search(self, query: str, *, exact: bool = False) -> list[Station]:
+        return match_stations(self.store.list(), query, exact=exact)
 
     def rename(self, query: str, new_name: str, *, exact: bool = False) -> Station:
         with operation_lock(self.paths):
@@ -186,6 +191,9 @@ class RadioService:
 
     def resume(self) -> PlaybackStatus:
         return self.player.resume()
+
+    def restart(self) -> PlaybackStatus:
+        return self.player.restart()
 
     def stop(self) -> PlaybackStatus:
         return self.player.stop()

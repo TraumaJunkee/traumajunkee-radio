@@ -5,15 +5,20 @@ A station is one saved YouTube video or livestream. Regular videos are
 downloaded once in their best original audio format. Active livestreams are
 played directly. Playback runs in the background through mpv and appears in
 macOS media controls.
+
+Running the command with no arguments opens an interactive radio that returns
+to its menu after every action. Quitting the menu leaves playback running.
 """
 
 
 HUMAN_EPILOG = """\
 Common forms:
-  traumajunkee-radio                         Open the interactive station picker
+  traumajunkee-radio                         Open the interactive radio
   traumajunkee-radio QUERY                   Find and play a saved station
   traumajunkee-radio add URL --name NAME     Save one video or livestream
   traumajunkee-radio list [--json]           Print saved stations
+  traumajunkee-radio search QUERY            Find stations without playing one
+  traumajunkee-radio restart                 Play the current station from the start
   traumajunkee-radio stop                    Stop controlled playback
 
 The shorter command tjradio is an alias with the same commands and behavior.
@@ -22,12 +27,22 @@ Lookup is case-insensitive and supports partial words and minor typos. Use
 play --exact NAME when an exact name is required. Starting a station stops the
 currently controlled station. Downloaded stations loop and remember position.
 
+In the interactive radio, type to search the station list and press enter to
+play. Stations are listed with the current one first, then the most recently
+played. Playback controls sit at the top of the menu whenever something is
+playing, and these accelerators do the same work:
+
+  ctrl-o   pause or resume
+  ctrl-r   start over, for downloaded stations
+  ctrl-s   stop
+
 Examples:
   traumajunkee-radio add 'https://youtu.be/VIDEO_ID?t=30' --name 'Morrowind Lo-Fi'
   traumajunkee-radio 'morrowind'
   traumajunkee-radio add 'https://www.youtube.com/live/VIDEO_ID' --name 'Claude FM'
   traumajunkee-radio pause
   traumajunkee-radio resume
+  traumajunkee-radio search 'lo-fi'
   traumajunkee-radio delete 'Morrowind Lo-Fi' --yes
 
 Data:  ~/Library/Application Support/traumajunkee-radio/
@@ -58,8 +73,27 @@ Read-only discovery
       Prints one station name per line. An empty library prints nothing.
 
   traumajunkee-radio list --json
+      Prints one JSON document in registry order:
+      {"schema_version": 2, "stations": [STATION, ...]}
+
+      STATION is:
+      {"youtube_id": STRING, "name": STRING, "canonical_url": STRING,
+       "kind": "downloaded|live", "live_status": STRING,
+       "audio_filename": null|STRING, "source_title": STRING,
+       "created_at": RFC3339_STRING, "updated_at": RFC3339_STRING,
+       "last_checked_at": RFC3339_STRING,
+       "last_played_at": null|RFC3339_STRING}
+
+      last_played_at arrived with schema 2 and is null until a station plays.
+      A schema 1 registry on disk is read and upgraded automatically.
+
+  traumajunkee-radio search QUERY [--exact]
+      Prints the names matching QUERY, one per line, without starting
+      playback. No match prints nothing and still exits 0.
+
+  traumajunkee-radio search QUERY --json
       Prints one JSON document:
-      {"schema_version": 1, "stations": [STATION, ...]}
+      {"schema_version": 2, "query": STRING, "stations": [STATION, ...]}
 
   traumajunkee-radio status --json
       Prints one JSON document:
@@ -73,7 +107,12 @@ Background playback control
   traumajunkee-radio --no-interactive play --exact NAME
   traumajunkee-radio --no-interactive pause
   traumajunkee-radio --no-interactive resume
+  traumajunkee-radio --no-interactive restart
   traumajunkee-radio --no-interactive stop
+
+restart plays the controlled station from its beginning and clears any paused
+state. A live station has no start to return to, so restart exits 5 with a
+diagnostic instead. Check "kind" in status --json first when it matters.
 
 play returns after starting detached mpv. Starting a station stops the prior
 controlled player. If a fuzzy query is ambiguous, stdout contains one matching
@@ -110,7 +149,9 @@ Exit statuses
 Copyable agent sequence
   traumajunkee-radio --no-interactive list --json
   traumajunkee-radio --no-interactive add 'https://youtu.be/VIDEO_ID' --name 'Focus'
+  traumajunkee-radio --no-interactive search focus --json
   traumajunkee-radio --no-interactive play --exact 'Focus'
   traumajunkee-radio --no-interactive status --json
+  traumajunkee-radio --no-interactive restart
   traumajunkee-radio --no-interactive stop
 """

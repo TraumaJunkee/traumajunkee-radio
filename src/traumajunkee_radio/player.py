@@ -224,6 +224,17 @@ class PlayerController:
         self.runtime_store.write(updated)
         return PlaybackStatus.from_runtime(updated, paused=False)
 
+    def restart(self) -> PlaybackStatus:
+        runtime = self._active_runtime()
+        if runtime.kind == "live":
+            raise PlayerError("A live station cannot start over")
+        client = self._client()
+        client.command(["seek", 0, "absolute"])
+        client.command(["set_property", "pause", False])
+        updated = replace(runtime, state="playing")
+        self.runtime_store.write(updated)
+        return PlaybackStatus.from_runtime(updated, paused=False)
+
     def _process_matches_socket(self, runtime: RuntimeState) -> bool:
         try:
             result = subprocess.run(

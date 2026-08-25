@@ -7,6 +7,7 @@ from traumajunkee_radio.errors import (
     AmbiguousMatchError,
     DuplicateStationError,
     NotFoundError,
+    PlayerError,
     ReplayProcessingError,
     UpcomingStreamError,
 )
@@ -48,9 +49,13 @@ class FakePlayer:
     def __init__(self) -> None:
         self.current = PlaybackStatus.stopped()
         self.events: list[str] = []
+        self.start_error: Exception | None = None
+        self.restart_error: Exception | None = None
 
     def start(self, station: Station, media: Path | str) -> PlaybackStatus:
         self.events.append(f"start:{station.name}")
+        if self.start_error:
+            raise self.start_error
         self.current = PlaybackStatus(
             state="playing",
             youtube_id=station.youtube_id,
@@ -80,6 +85,20 @@ class FakePlayer:
 
     def resume(self) -> PlaybackStatus:
         self.events.append("resume")
+        self.current = PlaybackStatus(
+            state="playing",
+            youtube_id=self.current.youtube_id,
+            station_name=self.current.station_name,
+            kind=self.current.kind,
+            paused=False,
+            started_at=self.current.started_at,
+        )
+        return self.current
+
+    def restart(self) -> PlaybackStatus:
+        self.events.append("restart")
+        if self.restart_error:
+            raise self.restart_error
         self.current = PlaybackStatus(
             state="playing",
             youtube_id=self.current.youtube_id,
@@ -264,8 +283,54 @@ class RadioServiceTests(unittest.TestCase):
         self.assertEqual(self.service.status().state, "stopped")
         self.service.pause()
         self.service.resume()
+        self.service.restart()
         self.service.stop()
-        self.assertEqual(self.player.events, ["pause", "resume", "stop"])
+        self.assertEqual(self.player.events, ["pause", "resume", "restart", "stop"])
+
+    def test_play_records_when_the_station_last_played(self):
+        station = self.add_video()
+        self.assertIsNone(station.last_played_at)
+
+        result = self.service.play("Morrowind Lo-Fi")
+
+        self.assertIsNotNone(result.station.last_played_at)
+        stored = self.store.find_by_youtube_id(station.youtube_id)
+        self.assertEqual(stored.last_played_at, result.station.last_played_at)
+
+    def test_a_failed_start_leaves_the_play_history_untouched(self):
+        station = self.add_video()
+        self.player.start_error = PlayerError("mpv exited before playback started")
+
+        with self.assertRaises(PlayerError):
+            self.service.play("Morrowind Lo-Fi")
+
+        self.assertIsNone(self.store.find_by_youtube_id(station.youtube_id).last_played_at)
+
+    def test_replaying_moves_the_timestamp_forward_without_touching_updated_at(self):
+        station = self.add_video()
+        first = self.service.play("Morrowind Lo-Fi").station
+        second = self.service.play("Morrowind Lo-Fi").station
+
+        self.assertLess(first.last_played_at, second.last_played_at)
+        self.assertEqual(second.updated_at, station.updated_at)
+
+    def test_rename_does_not_disturb_the_play_history(self):
+        self.add_video()
+        played = self.service.play("Morrowind Lo-Fi").station
+
+        renamed = self.service.rename("Morrowind Lo-Fi", "TES Radio")
+
+        self.assertEqual(renamed.last_played_at, played.last_played_at)
+        self.assertNotEqual(renamed.updated_at, played.updated_at)
+
+    def test_search_returns_every_match_without_playing(self):
+        self.add_video()
+        self.add_live()
+
+        self.assertEqual([item.name for item in self.service.search("morrow")], ["Morrowind Lo-Fi"])
+        self.assertEqual(self.service.search("nothing here"), [])
+        self.assertEqual(self.service.search("Morrowind Lo-Fi", exact=True)[0].name, "Morrowind Lo-Fi")
+        self.assertEqual(self.player.events, [])
 
 
 if __name__ == "__main__":

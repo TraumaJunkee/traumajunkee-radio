@@ -18,10 +18,25 @@ from .errors import (
 )
 from .help_text import AGENT_HELP, HUMAN_DESCRIPTION, HUMAN_EPILOG
 from .paths import AppPaths
-from .picker import FzfPicker, Picker, run_add, run_main_menu, select_station
+from .picker import FzfPicker, Picker, run_add, run_session, select_station
+from .storage import SCHEMA_VERSION
 
 
-COMMANDS = {"play", "add", "list", "status", "pause", "resume", "stop", "rename", "delete"}
+# Any command name missing from this set is treated as a bare station query by
+# normalize_argv, so a new subcommand must be registered here as well.
+COMMANDS = {
+    "play",
+    "add",
+    "list",
+    "search",
+    "status",
+    "pause",
+    "resume",
+    "stop",
+    "restart",
+    "rename",
+    "delete",
+}
 
 
 def normalize_argv(argv: Sequence[str]) -> list[str]:
@@ -65,11 +80,17 @@ def _parser() -> argparse.ArgumentParser:
     listing = commands.add_parser("list", help="print saved stations without a picker")
     listing.add_argument("--json", action="store_true", help="print the complete JSON registry")
 
+    search = commands.add_parser("search", help="find saved stations without playing one")
+    search.add_argument("query", nargs="+", metavar="QUERY")
+    search.add_argument("--exact", action="store_true", help="require an exact station name")
+    search.add_argument("--json", action="store_true", help="print the matches as JSON")
+
     status = commands.add_parser("status", help="print controlled playback status")
     status.add_argument("--json", action="store_true", help="print the status JSON document")
 
     commands.add_parser("pause", help="pause controlled playback")
     commands.add_parser("resume", help="resume controlled playback")
+    commands.add_parser("restart", help="play the controlled station from the beginning")
     commands.add_parser("stop", help="stop controlled playback")
 
     rename = commands.add_parser("rename", help="rename a saved station")
@@ -118,9 +139,30 @@ def _run_command(
     if command == "list":
         stations = service.list_stations()
         if args.json:
-            _print_json({"schema_version": 1, "stations": [station.to_dict() for station in stations]})
+            _print_json(
+                {
+                    "schema_version": SCHEMA_VERSION,
+                    "stations": [station.to_dict() for station in stations],
+                }
+            )
         else:
             for station in stations:
+                print(station.name)
+        return ExitCode.OK
+
+    if command == "search":
+        query = " ".join(args.query)
+        matches = service.search(query, exact=args.exact)
+        if args.json:
+            _print_json(
+                {
+                    "schema_version": SCHEMA_VERSION,
+                    "query": query,
+                    "stations": [station.to_dict() for station in matches],
+                }
+            )
+        else:
+            for station in matches:
                 print(station.name)
         return ExitCode.OK
 
@@ -174,14 +216,14 @@ def _run_command(
         print(f"Deleted: {station.name}")
         return ExitCode.OK
 
-    if command in {"pause", "resume", "stop"}:
+    if command in {"pause", "resume", "restart", "stop"}:
         status = getattr(service, command)()
         _print_status(status)
         return ExitCode.OK
 
     if not interactive:
         raise UsageError("No command supplied. Use list, play QUERY, or --agent-help")
-    return run_main_menu(service, get_picker(), stdin=stdin, stdout=sys.stdout)
+    return run_session(service, get_picker(), stdin=stdin, stdout=sys.stdout, stderr=sys.stderr)
 
 
 def main(
@@ -270,6 +312,9 @@ def main(
     except ValueError as error:
         print(f"Error: {error}", file=sys.stderr)
         return int(ExitCode.USAGE)
+    except KeyboardInterrupt:
+        print("Cancelled.", file=sys.stderr)
+        return int(ExitCode.OK)
     except Exception as error:
         print(f"Internal error: {error}", file=sys.stderr)
         return int(ExitCode.INTERNAL)

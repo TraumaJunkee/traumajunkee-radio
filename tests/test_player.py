@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.fakes import write_executable
-from traumajunkee_radio.errors import DependencyError, PlayerError
+from traumajunkee_radio.errors import DependencyError, NotFoundError, PlayerError
 from traumajunkee_radio.models import RuntimeState, Station
 from traumajunkee_radio.paths import AppPaths
 from traumajunkee_radio.player import MpvClient, PlayerController
@@ -181,6 +181,50 @@ class PlayerControllerTests(unittest.TestCase):
         self.assertEqual(stopped.state, "stopped")
         self.assertIn(["quit"], self.client.commands)
         self.assertIsNone(self.runtime_store.read())
+
+    def test_restart_seeks_to_the_start_and_resumes(self):
+        self.runtime_store.write(
+            RuntimeState(
+                youtube_id=self.downloaded.youtube_id,
+                station_name=self.downloaded.name,
+                kind="downloaded",
+                pid=321,
+                socket_path=str(self.paths.socket),
+                started_at="2026-08-18T18:00:00Z",
+                state="paused",
+            )
+        )
+        self.client.paused = True
+
+        status = self.controller.restart()
+
+        self.assertEqual(self.client.commands[0], ["seek", 0, "absolute"])
+        self.assertEqual(self.client.commands[1], ["set_property", "pause", False])
+        self.assertEqual(status.state, "playing")
+        self.assertFalse(status.paused)
+        self.assertEqual(self.runtime_store.read().state, "playing")
+
+    def test_restart_refuses_a_live_station_without_touching_the_player(self):
+        self.runtime_store.write(
+            RuntimeState(
+                youtube_id=self.live.youtube_id,
+                station_name=self.live.name,
+                kind="live",
+                pid=321,
+                socket_path=str(self.paths.socket),
+                started_at="2026-08-18T18:00:00Z",
+                state="playing",
+            )
+        )
+
+        with self.assertRaises(PlayerError):
+            self.controller.restart()
+
+        self.assertEqual(self.client.commands, [])
+
+    def test_restart_without_an_active_player_is_not_found(self):
+        with self.assertRaises(NotFoundError):
+            self.controller.restart()
 
     def test_stop_is_idempotent(self):
         self.assertEqual(self.controller.stop().state, "stopped")
