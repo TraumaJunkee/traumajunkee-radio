@@ -6,8 +6,8 @@ class TraumajunkeeRadio < Formula
   homepage "file:///Users/adamwalton/Developer/traumajunkee-radio"
   url "file:///Users/adamwalton/Developer/traumajunkee-radio",
       using:    :git,
-      tag:      "v0.1.1",
-      revision: "711635c0629dead9aa714720e640722e815fc5b6"
+      tag:      "v0.2.0",
+      revision: "937cc7b437ee83ef31bb526f0ed5ee82e324e179"
   license "MIT"
 
   depends_on "fzf"
@@ -31,8 +31,8 @@ class TraumajunkeeRadio < Formula
     ENV["TRAUMAJUNKEE_RADIO_DATA_DIR"] = testpath/"data"
     ENV["TRAUMAJUNKEE_RADIO_CACHE_DIR"] = testpath/"cache"
 
-    assert_match "traumajunkee-radio 0.1.1", shell_output("#{bin}/traumajunkee-radio --version")
-    assert_match "traumajunkee-radio 0.1.1", shell_output("#{bin}/tjradio --version")
+    assert_match "traumajunkee-radio 0.2.0", shell_output("#{bin}/traumajunkee-radio --version")
+    assert_match "traumajunkee-radio 0.2.0", shell_output("#{bin}/tjradio --version")
     assert_match "--agent-help", shell_output("#{bin}/traumajunkee-radio --help")
     assert_equal "", shell_output("#{bin}/traumajunkee-radio --no-interactive list")
     assert_match '"state": "stopped"', shell_output("#{bin}/traumajunkee-radio status --json")
