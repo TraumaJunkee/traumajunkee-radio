@@ -2,7 +2,11 @@
 
 `traumajunkee-radio` is a personal macOS terminal radio library for single YouTube
 videos and livestreams. Give a source a memorable station name once, then play
-it later from an arrow-key picker or a direct terminal command.
+it later from an interactive menu or a direct terminal command.
+
+Run it with no arguments and it stays open: pick a station, adjust playback,
+add or rename something, and you land back on the menu each time. Quit when
+you are done and the background player keeps going.
 
 The installation also provides `tjradio` as a shorter alias. Every example
 works with either command name.
@@ -61,14 +65,16 @@ disabled. A URL must resolve to exactly one YouTube video or livestream.
 ## Commands
 
 ```text
-traumajunkee-radio                              Open the interactive picker
+traumajunkee-radio                              Open the interactive radio
 traumajunkee-radio QUERY                        Find and play a saved station
 traumajunkee-radio play QUERY                   Find and play a saved station
 traumajunkee-radio add [URL] [--name NAME]      Add one video or livestream
 traumajunkee-radio list [--json]                Print saved stations
+traumajunkee-radio search QUERY [--json]        Find stations without playing one
 traumajunkee-radio status [--json]              Print playback status
 traumajunkee-radio pause                        Pause the active station
 traumajunkee-radio resume                       Resume the active station
+traumajunkee-radio restart                      Play the active station from the start
 traumajunkee-radio stop                         Stop the active station
 traumajunkee-radio rename QUERY [--name NAME]   Rename a station
 traumajunkee-radio delete QUERY [--yes]         Delete a station and its local audio
@@ -91,14 +97,59 @@ narrowed picker. A script or agent receives the candidate names and exit
 status 4 instead of a guessed selection.
 
 `traumajunkee-radio stop` is the clean way to end the detached player. `pause`,
-`resume`, and `status` control or inspect it without finding a process ID.
-`mpv` receives the station name as the media title and enables macOS media-key
-handling.
+`resume`, `restart`, and `status` control or inspect it without finding a
+process ID. `mpv` receives the station name as the media title and enables
+macOS media-key handling.
 
-## Interactive library management
+`restart` returns a downloaded station to its beginning and clears any paused
+state. A livestream has no beginning to return to, so it reports that instead
+of guessing.
 
-The main picker includes Add, Rename, Delete, and Stop actions when they apply.
-Deleting a station requires confirmation and also removes its managed audio.
+To look without listening:
+
+```sh
+traumajunkee-radio search lo-fi
+traumajunkee-radio search lo-fi --json
+```
+
+A search that matches nothing prints nothing and still succeeds.
+
+## The interactive radio
+
+Running the command with no arguments opens a session rather than a one-shot
+picker. Every action returns to the menu, and `Quit` or `Esc` ends the session
+while leaving the background player alone.
+
+```text
+Now playing: starfield-lofigirl
+arrows move  ·  type to search  ·  enter selects  ·  esc quits
+ctrl-o pause or resume  ·  ctrl-r start over  ·  ctrl-s stop
+
+Radio>
+  Playback controls: starfield-lofigirl
+  starfield-lofigirl
+  morrowind-lofi
+  claude-fm
+  Add a station
+  Rename a station
+  Delete a station
+  Quit
+```
+
+The list starts with the station you are playing, then the ones you played most
+recently, then anything never played, alphabetically. Your actual rotation
+floats to the top on its own.
+
+There is no separate search screen because the menu is already one. Start
+typing to narrow the list.
+
+`Playback controls` opens a small submenu with Pause or Resume, Start over,
+Stop, and Back. `Start over` appears for downloaded stations only. The three
+accelerators in the header do the same work without the submenu, and nothing is
+reachable only by shortcut.
+
+The menu also includes Add, Rename, and Delete when they apply. Deleting a
+station requires confirmation and also removes its managed audio.
 
 Adding the same YouTube video ID again never downloads it twice. Interactive
 use offers to play or rename the existing station. Noninteractive use reports
@@ -121,10 +172,15 @@ statuses. Agent and script commands should include `--no-interactive`:
 
 ```sh
 traumajunkee-radio list --json
+traumajunkee-radio --no-interactive search morrowind --json
 traumajunkee-radio --no-interactive play --exact 'Morrowind Lo-Fi'
 traumajunkee-radio status --json
 traumajunkee-radio --no-interactive delete --exact 'Morrowind Lo-Fi' --yes
 ```
+
+The station registry is at schema 2, which added `last_played_at`. An existing
+schema 1 registry is read as-is and rewritten on the next change, so no manual
+migration is needed.
 
 Successful results go to standard output. Diagnostics go to standard error.
 JSON mode prints exactly one JSON document with no decorative text.
