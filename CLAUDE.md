@@ -230,7 +230,7 @@ Read .entire/agent-guide.md for this repository's workflow, source inspection, a
 <!-- git-remote-policy:begin -->
 ## Git remotes
 
-Push to Entire, not GitHub. Entire and GitHub mirror each other, so a push to Entire reaches GitHub as well; never push to GitHub separately.
+Push branches and tags to Entire. Entire refuses every direct push to `main` (a GitHub mirror's default branch is always protected there), so push `main` to GitHub (`git push github main`) and let the mirror sync it, or land a branch with `entire trail merge`.
 
 - Entire remote (`origin`): `entire://aws-us-east-2.entire.io/gh/traumajunkee/traumajunkee-radio`
 - Fetch and compare state against Entire. If Entire and GitHub disagree, Entire wins.
