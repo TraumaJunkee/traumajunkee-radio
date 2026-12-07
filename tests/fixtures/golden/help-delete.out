@@ -1,0 +1,9 @@
+usage: traumajunkee-radio delete [-h] [--yes] [--exact] QUERY [QUERY ...]
+
+positional arguments:
+  QUERY
+
+options:
+  -h, --help  show this help message and exit
+  --yes       confirm permanent deletion
+  --exact     require an exact station name

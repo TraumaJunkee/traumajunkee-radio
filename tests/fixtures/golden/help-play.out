@@ -1,0 +1,8 @@
+usage: traumajunkee-radio play [-h] [--exact] QUERY [QUERY ...]
+
+positional arguments:
+  QUERY
+
+options:
+  -h, --help  show this help message and exit
+  --exact     require an exact station name

@@ -1,0 +1,8 @@
+usage: traumajunkee-radio add [-h] [--name NAME] [URL]
+
+positional arguments:
+  URL
+
+options:
+  -h, --help   show this help message and exit
+  --name NAME

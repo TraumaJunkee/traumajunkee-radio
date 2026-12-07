@@ -1,0 +1,95 @@
+traumajunkee-radio automation and agent interface
+
+The installed alias tjradio accepts the same arguments and follows this same
+automation contract. Examples use the full command name for clarity.
+
+Always add --no-interactive to commands run by an AI agent, script, or tool.
+It guarantees that traumajunkee-radio will not open fzf, read a prompt, or request
+confirmation.
+
+Read-only discovery
+  traumajunkee-radio list
+      Prints one station name per line. An empty library prints nothing.
+
+  traumajunkee-radio list --json
+      Prints one JSON document in registry order:
+      {"schema_version": 2, "stations": [STATION, ...]}
+
+      STATION is:
+      {"youtube_id": STRING, "name": STRING, "canonical_url": STRING,
+       "kind": "downloaded|live", "live_status": STRING,
+       "audio_filename": null|STRING, "source_title": STRING,
+       "created_at": RFC3339_STRING, "updated_at": RFC3339_STRING,
+       "last_checked_at": RFC3339_STRING,
+       "last_played_at": null|RFC3339_STRING}
+
+      last_played_at arrived with schema 2 and is null until a station plays.
+      A schema 1 registry on disk is read and upgraded automatically.
+
+  traumajunkee-radio search QUERY [--exact]
+      Prints the names matching QUERY, one per line, without starting
+      playback. No match prints nothing and still exits 0.
+
+  traumajunkee-radio search QUERY --json
+      Prints one JSON document:
+      {"schema_version": 2, "query": STRING, "stations": [STATION, ...]}
+
+  traumajunkee-radio status --json
+      Prints one JSON document:
+      {"state": "stopped|starting|playing|paused",
+       "station": null|{"youtube_id": STRING, "name": STRING,
+                         "kind": "downloaded|live"},
+       "paused": BOOLEAN, "started_at": null|RFC3339_STRING}
+
+Background playback control
+  traumajunkee-radio --no-interactive play QUERY
+  traumajunkee-radio --no-interactive play --exact NAME
+  traumajunkee-radio --no-interactive pause
+  traumajunkee-radio --no-interactive resume
+  traumajunkee-radio --no-interactive restart
+  traumajunkee-radio --no-interactive stop
+
+restart plays the controlled station from its beginning and clears any paused
+state. A live station has no start to return to, so restart exits 5 with a
+diagnostic instead. Check "kind" in status --json first when it matters.
+
+play returns after starting detached mpv. Starting a station stops the prior
+controlled player. If a fuzzy query is ambiguous, stdout contains one matching
+station name per line and the command exits 4. Use --exact after discovering
+the desired name when deterministic selection matters.
+
+Mutating commands
+  traumajunkee-radio --no-interactive add URL --name NAME
+  traumajunkee-radio --no-interactive rename QUERY --name NEW_NAME
+  traumajunkee-radio --no-interactive delete QUERY --yes
+
+add accepts exactly one YouTube video or livestream URL. yt-dlp handles watch,
+youtu.be, shorts, and live URLs, including sharing and tracking parameters.
+Playlist processing is disabled. Downloadable audio is stored locally; an
+active livestream is not downloaded. delete removes the station and any
+managed audio. The explicit --yes flag is mandatory for noninteractive delete.
+HTTP 403 downloads are retried once with yt-dlp's token-free embedded client.
+
+Output rules
+  Successful results go to stdout. Diagnostics and progress go to stderr.
+  In --json mode, stdout is exactly one JSON document with no decoration.
+  Help commands are read-only and never create application directories.
+
+Exit statuses
+  0  success
+  1  internal storage or unexpected application failure
+  2  invalid usage or unsupported input
+  3  station or active player not found
+  4  ambiguous station query
+  5  dependency, YouTube, download, or playback failure
+  6  duplicate station or conflicting name
+  7  destructive action missing explicit confirmation
+
+Copyable agent sequence
+  traumajunkee-radio --no-interactive list --json
+  traumajunkee-radio --no-interactive add 'https://youtu.be/VIDEO_ID' --name 'Focus'
+  traumajunkee-radio --no-interactive search focus --json
+  traumajunkee-radio --no-interactive play --exact 'Focus'
+  traumajunkee-radio --no-interactive status --json
+  traumajunkee-radio --no-interactive restart
+  traumajunkee-radio --no-interactive stop

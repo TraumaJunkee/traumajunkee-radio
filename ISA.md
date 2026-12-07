@@ -1,0 +1,141 @@
+---
+task: "Port traumajunkee-radio from Python to TypeScript for npm, macOS only"
+slug: 20261207-traumajunkee-radio-ts-port
+project: traumajunkee-radio
+phase: complete
+progress: 24/24
+started: 2026-12-07T18:00:00Z
+updated: 2026-12-07T18:00:00Z
+absence_review: skipped — port of a working 0.2.0 with a fixed contract; anti-criteria come from Out of Scope
+---
+
+## Ideal State
+
+### L3 · One sentence
+
+`npm install -g traumajunkee-radio` on a Mac gives Adam the same `traumajunkee-radio` and `tjradio` commands he already uses, reading the same stations, with the three known defects gone and nothing from his machine inside the package.
+
+### L2 · Summary
+
+A TypeScript port that runs on plain Node, is a drop-in replacement for the Python 0.2.0 release, and is ready to publish when Adam says so.
+
+- Every command, flag, output line, JSON document and exit status matches the Python 0.2.0 contract, so scripts and agents notice no change.
+- It reads and writes the existing registry, audio, mpv state and runtime files in place, so Adam's library carries over untouched.
+- Station names in any script match, downloads never block other commands, and `stop` always ends the player.
+- The package installs from npm with zero runtime dependencies, refuses non-macOS hosts, and contains only built code and docs.
+
+Confirmed by Adam 2026-12-07: "yes, port it to TypeScript, macOS only".
+
+### L1 · Full articulation
+
+traumajunkee-radio is Adam's terminal radio: named YouTube videos and livestreams played in the background through mpv, picked through fzf or by name. Version 0.2.0 is Python, installed through a local Homebrew tap, and works. The port moves it to TypeScript so it can ship on npm, following the LifeOS rule that new code is TypeScript. The port changes the language and the distribution, not the product: a person or script using 0.2.0 today should not be able to tell the difference except that three defects are fixed. mpv, yt-dlp and fzf stay system tools that the CLI checks for and names when missing. Publishing to npm is a separate decision Adam has not made yet; this work ends with a package that is ready to publish and has not been published.
+
+## Out of Scope
+
+- Publishing to npm, creating a public repo, or any push (needs Adam's explicit go-ahead).
+- Linux or Windows support.
+- New features beyond the three fixes.
+- Replacing mpv, yt-dlp or fzf with JavaScript equivalents.
+
+## Constraints
+
+- TypeScript, strict mode; compiled output runs on Node >= 20 with no Bun-only API at runtime. Bun is the dev toolchain (`bun test`, `bun run build`).
+- Zero runtime npm dependencies.
+- Same data and cache paths, same env overrides (`TRAUMAJUNKEE_RADIO_DATA_DIR`, `TRAUMAJUNKEE_RADIO_CACHE_DIR`), same file formats.
+- Subprocesses are spawned with argument arrays, never a shell string.
+
+## Features
+
+### F0 · Package and toolchain
+
+- [x] ISC-1: `bunx tsc --noEmit` reports 0 errors under `strict: true`.
+- [x] ISC-2: `bun test` passes with 0 failures.
+- [x] ISC-3: The built CLI runs under Node: `node dist/cli.js --version` prints `traumajunkee-radio 0.3.0`.
+- [x] ISC-4: `package.json` declares `os: ["darwin"]`, `engines.node >= 20`, `bin` entries `traumajunkee-radio`, `tjradio`, with no `dependencies` key.
+- [x] ISC-5: `npm pack --dry-run` lists no path outside `dist/`, `README.md`, `LICENSE`, `package.json`.
+- [x] ISC-6: Anti: no packed file contains `/Users/` or the string `adamwalton`.
+- [x] ISC-7: Anti: the port branch tracks no `.py` file.
+- [x] ISC-20: Anti: the port branch tracks no Homebrew formula.
+
+### F1 · Contract parity with 0.2.0
+
+- [x] ISC-8: `--agent-help` output is identical to the Python 0.2.0 text.
+- [x] ISC-9: `--help` carries the same commands, accelerators, data paths, exit-status table as 0.2.0.
+- [x] ISC-10: Every scenario the 127 Python tests cover has a ported TypeScript test asserting the same outcome, exit status included.
+- [x] ISC-11: For one fixture registry, each of `list --json`, `search QUERY --json`, `status --json` prints JSON identical to Python 0.2.0's output.
+- [x] ISC-12: A schema 1 registry is rewritten as schema 2 on the next change.
+- [x] ISC-21: A schema 2 registry round-trips byte-identical through a no-op rename.
+- [x] ISC-13: `current.json` written by the TS player has the same fields as 0.2.0's, so either version can stop a player the other started.
+- [x] ISC-14: Two processes adding different stations at the same moment both land in `stations.json`.
+- [x] ISC-22: A lock left by a killed process blocks the next command for at most 10 seconds.
+
+### F2 · Defect fixes
+
+- [x] ISC-15: Matching works in any script: `--exact 'ラジオ'` finds `ラジオ`, `東京` finds `東京 Lo-Fi`, `cafe` finds `Café Jazz`.
+- [x] ISC-16: A `rename` issued while another process is downloading a station's audio completes without waiting for the download.
+- [x] ISC-17: `stop` sends SIGKILL to a player still alive once the stop timeout after SIGTERM has passed.
+- [x] ISC-23: `stop` reports stopped only once the player process is gone.
+
+### F3 · Real use
+
+- [x] ISC-18: On this Mac, the built CLI under Node runs add, play, status, pause, resume, restart, stop, delete on a real YouTube video, every step exiting 0.
+- [x] ISC-19: The interactive menu opens in fzf with the current station listed first.
+- [x] ISC-24: The interactive menu binds ctrl-o, ctrl-r, ctrl-s to pause, start over, stop as in 0.2.0.
+
+## Test Strategy
+
+| isc | type | check | threshold | tool | anchors_to | severity | tier |
+|-----|------|-------|-----------|------|------------|----------|------|
+| ISC-1 | bash | strict typecheck | exit 0 | `bunx tsc --noEmit` | literal |  |  |
+| ISC-2 | bash | test suite | exit 0 | `bun test` | literal |  |  |
+| ISC-3 | bash | node runs build | prints version | `bun run build && node dist/cli.js --version \| grep -qx 'traumajunkee-radio 0.3.0'` | literal |  |  |
+| ISC-4 | bash | package manifest fields | all present | `bun -e 'const p=require("./package.json");process.exit(!p.dependencies&&p.os?.[0]==="darwin"&&p.bin?.tjradio&&p.bin?.["traumajunkee-radio"]&&/20/.test(p.engines?.node)?0:1)'` | literal |  |  |
+| ISC-5 | bash | pack contents | only allowed paths | `npm pack --dry-run --json \| bun -e 'const f=JSON.parse(await Bun.stdin.text())[0].files.map(x=>x.path);process.exit(f.every(p=>/^(dist\/|README\.md$|LICENSE$|package\.json$)/.test(p))?0:1)'` | literal |  |  |
+| ISC-6 | bash | no private paths packed | 0 hits | `! (rg -l '/Users/\|adamwalton' dist README.md LICENSE package.json)` | literal |  |  |
+| ISC-7 | bash | no python left | 0 files | `test -z "$(git ls-files '*.py')"` | literal |  |  |
+| ISC-20 | bash | no formula left | 0 files | `test -z "$(git ls-files 'Formula/*')"` | literal |  |  |
+| ISC-8 | bun-test | agent help identical | byte equal | `bun test tests/help.test.ts` | literal |  |  |
+| ISC-9 | bun-test | human help content | all sections | `bun test tests/help.test.ts` | literal |  |  |
+| ISC-10 | manual | ported-scenario map reviewed | every python test mapped | tests/PORTING.md lists each Python test and its TS counterpart | derived: parity |  |  |
+| ISC-11 | bun-test | JSON parity fixtures | identical | `bun test tests/parity.test.ts` | literal |  |  |
+| ISC-12 | bun-test | schema migration | pass | `bun test tests/storage.test.ts` | literal |  |  |
+| ISC-21 | bun-test | schema 2 round trip | pass | `bun test tests/storage.test.ts` | literal |  |  |
+| ISC-13 | bun-test | runtime file shape | pass | `bun test tests/player.test.ts` | literal |  |  |
+| ISC-14 | bun-test | multi-process lock | pass | `bun test tests/lock.test.ts` | literal |  |  |
+| ISC-22 | bun-test | stale lock recovery | pass | `bun test tests/lock.test.ts` | literal |  |  |
+| ISC-15 | bun-test | unicode matching | pass | `bun test tests/matching.test.ts` | literal |  |  |
+| ISC-16 | bun-test | download outside lock | pass | `bun test tests/app.test.ts` | literal |  |  |
+| ISC-17 | bun-test | SIGKILL escalation | pass | `bun test tests/player.test.ts` | literal |  |  |
+| ISC-23 | bun-test | stop waits for exit | pass | `bun test tests/player.test.ts` | literal |  |  |
+| ISC-18 | manual | real end-to-end run | every step exit 0 | builder runs the sequence against an isolated data dir, output captured under Verification | derived: real use |  |  |
+| ISC-19 | manual | interactive menu order | current first | builder opens the menu in a real terminal, capture under Verification | derived: real use |  |  |
+| ISC-24 | bun-test | fzf bindings | same as 0.2.0 | `bun test tests/picker.test.ts` | literal |  |  |
+
+## Harness
+
+```yaml
+surface: cli
+launch: bun run build
+ready: node dist/cli.js --version
+drive: terminal
+identity: none
+seed: TRAUMAJUNKEE_RADIO_DATA_DIR and TRAUMAJUNKEE_RADIO_CACHE_DIR pointed at a temp dir
+isolation: serial
+evidence: ./.harness/evidence
+teardown: node dist/cli.js stop
+```
+
+## Decisions
+
+- 2026-12-07: Port in place on branch `ts-port`; Python 0.2.0 stays in git history (tag v0.2.0) and is the parity oracle until ISC-11 passes.
+- 2026-12-07: Version 0.3.0, not 1.0.0: same product, new runtime.
+- 2026-12-07: Node runtime target, not Bun, because npm users have Node.
+
+## Verification
+
+## Status
+- 2026-12-07: All 21 runnable Test Strategy rows rerun by the main session, exit 0 each; `bun test` 247 pass.
+- ISC-10: tests/PORTING.md maps all 127 Python test methods to TS tests.
+- ISC-18: real run under Node 26 against an isolated data dir: add `jNQXAC9IVRw` (downloaded `.webm` via real yt-dlp), list, play, status `playing`, pause, resume, restart, stop (no mpv left), delete (audio dir empty), every step exit 0.
+- ISC-19/24: interactive menu driven in a real tmux pty with real fzf: header "Now playing: Zoo Test", current station first after Playback controls; ctrl-o paused then resumed (confirmed by `status`), ctrl-s stopped, Esc quit.
+- acceptance: pass 2026-12-07 builder run of the real CLI commands (CLI tier, SKILL.md § Acceptance); evidence above.

@@ -1,0 +1,114 @@
+{
+  "agent-help": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "help": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "help-play": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "help-add": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "help-list": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "help-search": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "help-status": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "help-pause": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "help-stop": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "help-restart": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "help-resume": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "help-rename": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "help-delete": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "list-json": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "list-plain": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "search-morrowind-json": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "search-exact-json": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "search-typo-json": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "search-jazz-json": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "search-none-json": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "search-plain": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "status-stopped-json": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "status-stopped-plain": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "status-playing-json": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "status-paused-json": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "status-starting-json": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "status-playing-plain": {
+    "exit": 0,
+    "stderr": ""
+  },
+  "status-paused-plain": {
+    "exit": 0,
+    "stderr": ""
+  }
+}

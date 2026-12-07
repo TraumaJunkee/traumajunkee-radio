@@ -17,17 +17,14 @@ downloaded. Playback runs through a detached `mpv` process, so the shell prompt
 returns immediately. Starting another station stops the current one. Local
 stations loop continuously and remember their last playback position.
 
-This is a local, personal Homebrew formula. The repository is not intended to
-be uploaded as a public tap.
-
 ## Install
 
-The local tap installs Python, `fzf`, `yt-dlp`, and `mpv` as formula
-dependencies:
+Requirements: macOS, Node 20 or newer, and three command-line tools that do the
+real work. `traumajunkee-radio` itself has no runtime dependencies.
 
 ```sh
-brew tap traumajunkee/radio /Users/adamwalton/Developer/traumajunkee-radio
-brew install traumajunkee/radio/traumajunkee-radio
+brew install mpv yt-dlp fzf
+npm install -g traumajunkee-radio
 ```
 
 Confirm the installation:
@@ -84,7 +81,9 @@ traumajunkee-radio --version                    Print the installed version
 tjradio ...                                     Short alias for the same CLI
 ```
 
-Station lookup is case-insensitive and supports partial words and minor typos:
+Station lookup is case-insensitive and supports partial words and minor typos.
+It works in any script, and accents are ignored, so `cafe` finds `Café Jazz` and
+`東京` finds `東京 Lo-Fi`:
 
 ```sh
 traumajunkee-radio morrow
@@ -96,7 +95,9 @@ One matching result plays immediately. Several interactive matches open a
 narrowed picker. A script or agent receives the candidate names and exit
 status 4 instead of a guessed selection.
 
-`traumajunkee-radio stop` is the clean way to end the detached player. `pause`,
+`traumajunkee-radio stop` is the clean way to end the detached player. It asks
+`mpv` to quit, then escalates to SIGTERM and SIGKILL if the player does not go,
+and reports success only once the process is gone. `pause`,
 `resume`, `restart`, and `status` control or inspect it without finding a
 process ID. `mpv` receives the station name as the media title and enables
 macOS media-key handling.
@@ -201,7 +202,12 @@ Runtime files and logs:
 ~/Library/Caches/traumajunkee-radio/current.json
 ~/Library/Caches/traumajunkee-radio/mpv.sock
 ~/Library/Caches/traumajunkee-radio/mpv.log
+~/Library/Caches/traumajunkee-radio/registry.lock
 ```
+
+`registry.lock` keeps two commands from editing the registry at the same time.
+It is held only briefly, never while a download runs, and a lock left behind by
+a crashed command clears itself.
 
 `TRAUMAJUNKEE_RADIO_DATA_DIR` and `TRAUMAJUNKEE_RADIO_CACHE_DIR` override those roots for testing
 or an isolated library.
@@ -218,8 +224,9 @@ Useful checks:
 
 ```sh
 traumajunkee-radio status --json
-brew list --versions traumajunkee-radio fzf yt-dlp mpv python@3.14
-brew test traumajunkee/radio/traumajunkee-radio
+node --version
+brew list --versions fzf yt-dlp mpv
+npm ls -g traumajunkee-radio
 ```
 
 YouTube changes occasionally require a newer `yt-dlp`. Update the local
@@ -227,7 +234,8 @@ dependencies with `brew update` and `brew upgrade yt-dlp`.
 
 If YouTube rejects a normal audio download with HTTP 403, the command retries
 once through yt-dlp's token-free embedded client while preserving the original
-audio format. Node.js is installed as a formula dependency for that fallback.
+audio format. Node.js is already required to run the command, so the fallback
+needs nothing extra.
 Videos whose owners disable embedding can still require a current YouTube
 proof-of-origin solution; the final yt-dlp diagnostic is preserved in that
 case.
@@ -241,25 +249,40 @@ and leaves the station unchanged.
 
 ```sh
 traumajunkee-radio stop
-brew uninstall traumajunkee-radio
-brew untap traumajunkee/radio
+npm uninstall -g traumajunkee-radio
 ```
 
-Homebrew removes the command and its formula dependencies when appropriate. It
-does not delete your station registry or downloaded audio. Remove the
+This removes the command. It does not delete your station registry or downloaded
+audio, and it leaves `mpv`, `yt-dlp`, and `fzf` installed. Remove the
 `~/Library/Application Support/traumajunkee-radio` and
 `~/Library/Caches/traumajunkee-radio` folders separately if you no longer want that
 personal data.
 
 ## Development
 
-The application uses only the Python standard library. Run the offline suite
-from the repository root:
+The command is TypeScript, compiled to plain Node 20 JavaScript with no runtime
+dependencies. Development uses [Bun](https://bun.sh) for installs and tests;
+the published package runs on Node alone.
 
 ```sh
-PYTHONPATH=src python3 -m unittest discover -s tests -v
-python3 -m compileall -q src tests
+bun install
+bunx tsc --noEmit          # typecheck, strict mode
+bun test                   # offline suite: no network, no real mpv, yt-dlp, or fzf
+bun run build              # compile src/ to dist/
+node dist/cli.js --version
 ```
+
+To try the CLI from source against a throwaway library:
+
+```sh
+TRAUMAJUNKEE_RADIO_DATA_DIR=/tmp/tjr-data \
+TRAUMAJUNKEE_RADIO_CACHE_DIR=/tmp/tjr-cache \
+node dist/cli.js list --json
+```
+
+`tests/PORTING.md` maps the original Python test suite to the TypeScript one, and
+`tests/fixtures/README.md` explains the golden files that pin the output to the
+0.2.0 behavior.
 
 ## License
 

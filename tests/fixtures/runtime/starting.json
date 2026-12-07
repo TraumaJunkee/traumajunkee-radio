@@ -1,0 +1,9 @@
+{
+  "youtube_id": "lmnopqrstuv",
+  "station_name": "Morrowind Ambience",
+  "kind": "live",
+  "pid": 4242,
+  "socket_path": "/tmp/tjr-fixture/mpv.sock",
+  "started_at": "2026-08-21T09:05:00Z",
+  "state": "starting"
+}

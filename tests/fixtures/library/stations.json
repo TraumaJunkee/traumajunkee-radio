@@ -1,0 +1,83 @@
+{
+  "schema_version": 2,
+  "stations": [
+    {
+      "youtube_id": "abcdefghijk",
+      "name": "Morrowind Lo-Fi",
+      "canonical_url": "https://www.youtube.com/watch?v=abcdefghijk",
+      "kind": "downloaded",
+      "live_status": "not_live",
+      "audio_filename": "abcdefghijk.webm",
+      "source_title": "Morrowind Lo-Fi (source)",
+      "created_at": "2026-08-18T17:00:00Z",
+      "updated_at": "2026-08-18T17:00:00Z",
+      "last_checked_at": "2026-08-18T17:00:00Z",
+      "last_played_at": "2026-08-21T09:00:00Z"
+    },
+    {
+      "youtube_id": "lmnopqrstuv",
+      "name": "Morrowind Ambience",
+      "canonical_url": "https://www.youtube.com/watch?v=lmnopqrstuv",
+      "kind": "live",
+      "live_status": "is_live",
+      "audio_filename": null,
+      "source_title": "Morrowind Ambience (live)",
+      "created_at": "2026-08-18T17:30:00Z",
+      "updated_at": "2026-08-18T17:30:00Z",
+      "last_checked_at": "2026-08-18T17:30:00Z",
+      "last_played_at": null
+    },
+    {
+      "youtube_id": "123456789ab",
+      "name": "Claude FM",
+      "canonical_url": "https://www.youtube.com/watch?v=123456789ab",
+      "kind": "downloaded",
+      "live_status": "not_live",
+      "audio_filename": "123456789ab.m4a",
+      "source_title": "Claude FM (source)",
+      "created_at": "2026-08-18T17:00:00Z",
+      "updated_at": "2026-08-18T17:00:00Z",
+      "last_checked_at": "2026-08-18T17:00:00Z",
+      "last_played_at": null
+    },
+    {
+      "youtube_id": "cafejazz_01",
+      "name": "Café Jazz",
+      "canonical_url": "https://www.youtube.com/watch?v=cafejazz_01",
+      "kind": "downloaded",
+      "live_status": "not_live",
+      "audio_filename": "cafejazz_01.webm",
+      "source_title": "Café Jazz (source)",
+      "created_at": "2026-08-18T17:00:00Z",
+      "updated_at": "2026-08-18T17:00:00Z",
+      "last_checked_at": "2026-08-18T17:00:00Z",
+      "last_played_at": "2026-08-20T09:00:00Z"
+    },
+    {
+      "youtube_id": "tokyolofi_1",
+      "name": "東京 Lo-Fi",
+      "canonical_url": "https://www.youtube.com/watch?v=tokyolofi_1",
+      "kind": "live",
+      "live_status": "is_live",
+      "audio_filename": null,
+      "source_title": "東京 Lo-Fi (live)",
+      "created_at": "2026-08-18T17:30:00Z",
+      "updated_at": "2026-08-18T17:30:00Z",
+      "last_checked_at": "2026-08-18T17:30:00Z",
+      "last_played_at": null
+    },
+    {
+      "youtube_id": "radiojp_001",
+      "name": "ラジオ",
+      "canonical_url": "https://www.youtube.com/watch?v=radiojp_001",
+      "kind": "downloaded",
+      "live_status": "not_live",
+      "audio_filename": "radiojp_001.webm",
+      "source_title": "ラジオ (source)",
+      "created_at": "2026-08-18T17:00:00Z",
+      "updated_at": "2026-08-18T17:00:00Z",
+      "last_checked_at": "2026-08-18T17:00:00Z",
+      "last_played_at": null
+    }
+  ]
+}

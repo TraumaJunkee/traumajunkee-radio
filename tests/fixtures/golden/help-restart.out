@@ -1,0 +1,4 @@
+usage: traumajunkee-radio restart [-h]
+
+options:
+  -h, --help  show this help message and exit

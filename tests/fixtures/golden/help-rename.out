@@ -1,0 +1,10 @@
+usage: traumajunkee-radio rename [-h] [--name NAME] [--exact]
+                                 QUERY [QUERY ...]
+
+positional arguments:
+  QUERY
+
+options:
+  -h, --help   show this help message and exit
+  --name NAME
+  --exact      require an exact station name

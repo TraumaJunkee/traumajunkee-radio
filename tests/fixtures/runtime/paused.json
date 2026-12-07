@@ -1,0 +1,9 @@
+{
+  "youtube_id": "abcdefghijk",
+  "station_name": "Morrowind Lo-Fi",
+  "kind": "downloaded",
+  "pid": 4242,
+  "socket_path": "/tmp/tjr-fixture/mpv.sock",
+  "started_at": "2026-08-21T09:00:00Z",
+  "state": "paused"
+}

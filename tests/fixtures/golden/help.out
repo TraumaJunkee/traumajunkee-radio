@@ -1,0 +1,76 @@
+usage: traumajunkee-radio [-h] [--no-interactive] [--agent-help] [--version]
+                          COMMAND ...
+
+Play named YouTube audio stations from the terminal.
+
+A station is one saved YouTube video or livestream. Regular videos are
+downloaded once in their best original audio format. Active livestreams are
+played directly. Playback runs in the background through mpv and appears in
+macOS media controls.
+
+Running the command with no arguments opens an interactive radio that returns
+to its menu after every action. Quitting the menu leaves playback running.
+
+positional arguments:
+  COMMAND
+    play            find and play a saved station
+    add             save one YouTube video or livestream
+    list            print saved stations without a picker
+    search          find saved stations without playing one
+    status          print controlled playback status
+    pause           pause controlled playback
+    resume          resume controlled playback
+    restart         play the controlled station from the beginning
+    stop            stop controlled playback
+    rename          rename a saved station
+    delete          delete a station and its managed audio
+
+options:
+  -h, --help        show this help message and exit
+  --no-interactive  never open a picker or prompt
+  --agent-help      print the stable automation contract and exit
+  --version         print the installed version and exit
+
+Common forms:
+  traumajunkee-radio                         Open the interactive radio
+  traumajunkee-radio QUERY                   Find and play a saved station
+  traumajunkee-radio add URL --name NAME     Save one video or livestream
+  traumajunkee-radio list [--json]           Print saved stations
+  traumajunkee-radio search QUERY            Find stations without playing one
+  traumajunkee-radio restart                 Play the current station from the start
+  traumajunkee-radio stop                    Stop controlled playback
+
+The shorter command tjradio is an alias with the same commands and behavior.
+
+Lookup is case-insensitive and supports partial words and minor typos. Use
+play --exact NAME when an exact name is required. Starting a station stops the
+currently controlled station. Downloaded stations loop and remember position.
+
+In the interactive radio, type to search the station list and press enter to
+play. Stations are listed with the current one first, then the most recently
+played. Playback controls sit at the top of the menu whenever something is
+playing, and these accelerators do the same work:
+
+  ctrl-o   pause or resume
+  ctrl-r   start over, for downloaded stations
+  ctrl-s   stop
+
+Examples:
+  traumajunkee-radio add 'https://youtu.be/VIDEO_ID?t=30' --name 'Morrowind Lo-Fi'
+  traumajunkee-radio 'morrowind'
+  traumajunkee-radio add 'https://www.youtube.com/live/VIDEO_ID' --name 'Claude FM'
+  traumajunkee-radio pause
+  traumajunkee-radio resume
+  traumajunkee-radio search 'lo-fi'
+  traumajunkee-radio delete 'Morrowind Lo-Fi' --yes
+
+Data:  ~/Library/Application Support/traumajunkee-radio/
+Cache: ~/Library/Caches/traumajunkee-radio/
+Log:   ~/Library/Caches/traumajunkee-radio/mpv.log
+
+Exit statuses: 0 success, 1 internal error, 2 usage or unsupported input,
+3 not found, 4 ambiguous query, 5 dependency/source/playback failure,
+6 duplicate or conflict, 7 confirmation required.
+
+For a stable noninteractive contract, JSON schemas, and automation examples,
+run: traumajunkee-radio --agent-help

@@ -10,110 +10,144 @@ fetched once with yt-dlp in their original `bestaudio` format and reused locally
 livestreams are streamed directly and never downloaded. Playback runs as a detached `mpv`
 process controlled over a JSON IPC socket, so the shell prompt returns immediately.
 
-Distributed only as a local Homebrew formula from this working copy. Nothing here is meant
-to be pushed to a public tap or remote.
+It is a TypeScript package that runs on plain Node 20+ and installs with
+`npm install -g traumajunkee-radio`. The 0.1 and 0.2 releases were Python and a local
+Homebrew formula; tag `v0.2.0` holds that code. The port keeps the data format, command
+line, output, and exit codes, and `tests/PORTING.md` lists every deliberate difference.
 
-The design spec and the implementation plan (with a verification record) live in
-`docs/superpowers/`. Read them before changing behavior; they document intent and the
-tradeoffs already settled.
+The original design spec and implementation plan live in `docs/superpowers/` (written for the
+Python version). The port's spec is `ISA.md`. Read them before changing behavior; they
+document intent and the tradeoffs already settled.
 
 ## Commands
 
 ```sh
-# Full offline suite (127 tests, no network, no real mpv/yt-dlp/fzf)
-PYTHONPATH=src python3 -m unittest discover -s tests -v
+bun install                   # dev dependencies only: typescript, @types/node, @types/bun
+bunx tsc --noEmit             # typecheck (strict)
+bun test                      # full offline suite: no network, no real mpv/yt-dlp/fzf
+bun test tests/player.test.ts # one file
+bun test -t "stop escalation" # tests whose name matches
+bun run build                 # tsc -> dist/, marks dist/cli.js executable
+node dist/cli.js --version    # run the built CLI under Node
 
-# One module, class, or test
-PYTHONPATH=src python3 -m unittest tests.test_player -v
-PYTHONPATH=src python3 -m unittest tests.test_app.RadioServiceTests -v
-PYTHONPATH=src python3 -m unittest tests.test_matching.MatchingTests.test_minor_typo_matches -v
-
-# Syntax check
-python3 -m compileall -q src tests
-
-# Run the CLI from source against a throwaway library
+# Run the CLI against a throwaway library
 TRAUMAJUNKEE_RADIO_DATA_DIR=/tmp/tjr-data \
 TRAUMAJUNKEE_RADIO_CACHE_DIR=/tmp/tjr-cache \
-PYTHONPATH=src python3 -m traumajunkee_radio list --json
+node dist/cli.js list --json
 
-# Installed formula
-brew audit --strict --formula traumajunkee/radio/traumajunkee-radio
-brew install --build-from-source traumajunkee/radio/traumajunkee-radio
-brew test traumajunkee/radio/traumajunkee-radio
+# What would be published
+npm pack --dry-run --json
 ```
 
-There is no linter, formatter, or type checker configured. `pyproject.toml` carries only
-metadata, script entry points, and unittest discovery.
+`bun test` includes `tests/e2e.test.ts`, which runs `bun run build` and then drives
+`dist/cli.js` under Node with a fake `yt-dlp` on PATH.
+
+There is no linter or formatter configured.
 
 ## Hard constraints
 
 These come from the design spec and the tests enforce most of them:
 
-- **Standard library only** in `src/`. No third-party runtime dependencies, ever. Tests use
-  `unittest` only.
-- **Never invoke a shell.** Every subprocess gets an argument array (`subprocess.run`,
-  `subprocess.Popen` with a list). No `shell=True`, no string commands.
+- **Zero runtime dependencies.** `dependencies` stays absent from `package.json`. Dev
+  dependencies are `typescript`, `@types/node`, `@types/bun`, nothing else.
+- **`src/` runs on plain Node 20.** Use `node:*` modules only. No Bun APIs, and no Node API
+  newer than 20 (`@types/node` is pinned to `^20` so the compiler enforces this). Bun is the
+  dev toolchain and test runner, never a runtime.
+- **Never invoke a shell.** Every subprocess gets an argument array (`spawn`, `execFile`).
+  No `shell: true`, no string commands.
 - **No transcoding.** Preserve whatever file yt-dlp's `bestaudio` produces.
 - **Exactly one controlled player.** Starting a station stops the previous one.
 - **Every interactive operation needs a documented noninteractive form.** `--no-interactive`
   must guarantee no fzf, no prompt, no confirmation read.
-- **`--help` and `--agent-help` are read-only** and are handled before `AppPaths` is
-  constructed, so they never create application directories.
+- **`--help`, `--agent-help` and `--version` are read-only** and are handled before `AppPaths`
+  is constructed, so they never create application directories.
 - **macOS paths only**, with env overrides for tests: `TRAUMAJUNKEE_RADIO_DATA_DIR`,
-  `TRAUMAJUNKEE_RADIO_CACHE_DIR`.
+  `TRAUMAJUNKEE_RADIO_CACHE_DIR`. Tests must always use temp directories; never point them at
+  the real `~/Library` locations.
+- **Never talk to YouTube from a test.** yt-dlp and mpv are fakes or fake executables.
+- **The packed files are `dist/`, `README.md`, `LICENSE`, `package.json` only**, and contain no
+  absolute home-directory path.
 - Accept exactly one YouTube video or livestream. Playlist processing is always disabled;
   non-YouTube extractors are rejected.
 
 ## Architecture
 
-Layers are strictly one-directional: `cli` → `picker`/`app` → `storage`/`youtube`/`player` →
-`models`/`ordering`/`paths`/`errors`. Nothing lower imports anything higher.
+ES modules (`"type": "module"`, NodeNext resolution), so relative imports end in `.js`. The
+whole service layer is async. Layers are strictly one-directional:
+`cli` → `main` → `picker`/`app` → `storage`/`youtube`/`player` → `models`/`ordering`/`paths`/`errors`.
+Nothing lower imports anything higher.
 
-- **`cli.py`** — argparse setup, output formatting, exit-code mapping. `normalize_argv`
-  rewrites a bare query (`tjradio morrow`) into `play morrow` before parsing. **Every new
-  subcommand must be added to the `COMMANDS` set**, or `normalize_argv` swallows it as a
-  station query (`tjradio search foo` would become `tjradio play search foo`). All error
-  handling funnels through one `try` in `main()`; every `TraumajunkeeRadioError` carries its
-  own `exit_code`. `AmbiguousMatchError` gets special treatment: interactively it reopens a
-  narrowed picker and re-dispatches the command with `exact=True`; noninteractively it prints
-  candidate names to stdout and exits 4.
-- **`app.py` / `RadioService`** — the only place station lifecycle logic lives. Every mutation
-  and `play` runs inside `operation_lock`. Collaborators (`store`, `youtube`, `player`,
-  `clock`) are constructor-injected, which is how the test suite swaps in fakes.
-- **`player.py`** — builds the `mpv` argv, launches it detached (`start_new_session=True`,
-  output to `mpv.log`), then polls the IPC socket until `get_property pause` succeeds or
-  `startup_timeout` expires. `MpvClient` speaks mpv's newline-delimited JSON IPC and matches
-  on `request_id`. Downloaded stations get `--loop-file=inf` plus save/resume position; live
-  stations get `--ytdl-format=bestaudio/best` and no resume.
-- **`youtube.py`** — `inspect()` runs `--dump-single-json --skip-download --no-playlist` and
+- **`cli.ts`** — the `#!/usr/bin/env node` entry. Checks the platform, wires stdin, a Ctrl-C
+  handler, and sets `process.exitCode` (it never calls `process.exit` on the normal path, so
+  output flushes).
+- **`main.ts`** — `main(argv, { environ, stdin, stdout, stderr, serviceFactory, pickerFactory })`
+  returns the exit status. Output formatting and error-to-exit-code mapping live here, in one
+  `try`; every `TraumajunkeeRadioError` carries its own `exitCode`. `AmbiguousMatchError` gets
+  special treatment: interactively it reopens a narrowed picker and re-dispatches with
+  `exact: true`; noninteractively it prints candidate names to stdout and exits 4. `--json`
+  goes through `python-json.ts`, which reproduces Python's `json.dumps(sort_keys=True,
+  ensure_ascii=False)` layout because the agent contract promises it.
+- **`args.ts`** — a small argparse clone. The 0.2.0 CLI was argparse, and scripts depend on its
+  edges (prefix abbreviation, `--name=value`, `--`, "unrecognized arguments", usage on stderr,
+  exit 2), so this reproduces them, with the per-command usage and help text spelled out.
+  `normalizeArgv` rewrites a bare query (`tjradio morrow`) into `play morrow`. **Every new
+  subcommand must be added to `COMMANDS`**, or it is swallowed as a station query.
+- **`help-text.ts`** — the human epilog and the `--agent-help` contract. Both are pinned
+  byte-for-byte to golden files from Python 0.2.0 by `tests/help.test.ts`.
+- **`app.ts` / `RadioService`** — the only place station lifecycle logic lives. The registry
+  lock is held around registry reads and writes only (plus the player hand-over in `play`
+  and `delete`). Talking to yt-dlp, which can take minutes, happens **outside** it:
+  `add` and `play` inspect and download first, then take the lock, re-check for a duplicate,
+  and apply the result. A downloaded file is deleted on a lost race only if no saved station
+  refers to it, because two commands for one video write the same `<id>.<ext>`. Downloads of
+  one video also take a per-video lock. Collaborators (`store`, `youtube`, `player`, `clock`)
+  are constructor-injected, which is how the suite swaps in fakes.
+- **`lock.ts`** — a cross-process mutex from plain files, since Node has no `flock`. The lock
+  file holds `pid:token` and is created by writing a temp file and hard-linking it into place.
+  A lock whose pid is dead is reclaimed immediately; one older than two minutes is reclaimed
+  regardless (PID reuse). Reclaiming goes through a guard directory so two waiters cannot both
+  delete a lock the other just made. Reentrant within one async call chain via
+  `AsyncLocalStorage`. The lock is `registry.lock` in the cache dir.
+- **`player.ts`** — builds the `mpv` argv, launches it detached with output to `mpv.log`, then
+  polls the IPC socket until `get_property pause` succeeds or the startup timeout expires.
+  `stop()` is a ladder: IPC `quit`, wait, SIGTERM, wait, SIGKILL, wait, and it reports stopped
+  only once the process is gone (checked with `ps -p PID -o command=` containing
+  `--input-ipc-server=<socket>`, so a recycled PID is not mistaken for the player). If the
+  player survives SIGKILL it throws and keeps `current.json`. Process spawning, the process
+  probe and sleeping are injectable.
+- **`mpv-client.ts`** — mpv's newline-delimited JSON IPC over a unix socket, matched on
+  `request_id`.
+- **`youtube.ts`** — `inspect()` runs `--dump-single-json --skip-download --no-playlist` and
   validates `extractor_key == "Youtube"`, an 11-char video ID, and a known `live_status`.
   `download()` retries exactly once on HTTP 403 with `--js-runtimes node --extractor-args
-  youtube:player_client=web_embedded` (this is why `node` is a formula dependency), then
-  verifies the reported path is inside the managed audio dir and named `<video_id>.<ext>`.
-- **`storage.py`** — versioned registry (`SCHEMA_VERSION = 2`, reads 1 and 2) written
-  atomically via mkstemp + fsync + `os.replace`, mode `0600`. A v1 record is upgraded in
-  memory by `_migrate_record`; `_read` deliberately never writes, because `list()` reaches it
-  without holding the lock, so the file upgrades on the next mutation instead. `operation_lock` is both a threading `RLock`
-  (with reentrancy depth so nested `with` blocks don't deadlock) and an `fcntl.flock` on
-  `operation.lock`, so concurrent CLI invocations serialize.
-- **`models.py`** — frozen slotted dataclasses. `Station.__post_init__` is the validation
-  choke point: ID shape, name cleanliness, and the `kind`/`audio_filename` invariant
-  (`downloaded` requires a filename, `live` forbids one). `from_dict` rejects any record
-  whose field set doesn't match exactly, which is why schema migrations normalize the dict in
-  `storage.py` rather than loosening the deserializer.
-- **`matching.py`** — deterministic three-tier lookup, first non-empty tier wins: exact
-  casefolded name → substring/all-words-present → `SequenceMatcher` ratio ≥ 0.72. `exact=True`
-  stops after tier one.
-- **`ordering.py`** — menu ordering policy, one pure function: controlled station first, then
+  youtube:player_client=web_embedded`, then verifies the reported path is inside the managed
+  audio dir and named `<video_id>.<ext>`.
+- **`storage.ts`** — versioned registry (`SCHEMA_VERSION = 2`, reads 1 and 2) written
+  atomically (temp file, fsync, rename), mode `0600`, as `JSON.stringify(payload, null, 2)`
+  plus a newline, which is byte-identical to what Python wrote. A v1 record is upgraded in
+  memory; reading never writes, so the file upgrades on the next mutation.
+- **`models.ts`** — `Station` validates in its constructor: ID shape, name cleanliness, and the
+  `kind`/`audioFilename` invariant (`downloaded` requires a filename, `live` forbids one).
+  `fromRecord` rejects any record whose field set does not match exactly, so schema
+  migrations normalize the record in `storage.ts` instead of loosening the parser. Records on
+  disk are snake_case, so `toRecord`/`fromRecord` translate.
+- **`matching.ts`** — deterministic three-tier lookup, first non-empty tier wins: exact
+  name, then substring / all-words-present, then a typo ratio ≥ 0.72 from
+  `sequence-matcher.ts` (a port of Python's `difflib.SequenceMatcher.ratio`). Names are case
+  folded, NFKD-decomposed with marks stripped, and tokenized on `\p{L}\p{N}`, so any script
+  works. The exact tier runs before the empty-query bailout. `exact: true` stops after it.
+- **`ordering.ts`** — menu ordering policy, one pure function: controlled station first, then
   most recently played, then never played alphabetically. Presentation only; `list` keeps
   registry order so the agent contract's output order stays stable.
-- **`picker.py`** — `fzf` adapter plus the interactive session. Items are tab-delimited
+- **`picker.ts`** — `fzf` adapter plus the interactive session. Items are tab-delimited
   `kind\tkey\tlabel` rows with `--with-nth=3..` so the machine key stays hidden but selections
-  round-trip unambiguously. `select()` returns a `PickerResult` (item plus the pressed
+  round-trip unambiguously. `select()` returns `{ item, key }` (the item plus the pressed
   accelerator), takes an optional `header`, and takes `expect` keys for accelerators.
-  `run_session` is the loop: it re-reads stations and status every iteration, and only a
+  `runSession` is the loop: it re-reads stations and status every iteration, and only a
   picker that cannot render ends the session, while a failed action prints to stderr and
   returns to the menu.
+- **`io.ts`** — the `Output` and `LineInput` seams. `LineInput.readLine()` returns `""` at end
+  of input, like Python's `readline`.
 
 ### fzf specifics worth knowing
 
@@ -129,60 +163,61 @@ Both learned by driving the real binary, and neither is discoverable from unit t
 
 ### Station kind transitions
 
-A station's `kind` is not fixed. `_prepare_live` re-inspects the canonical URL on every play:
-`is_upcoming` and `post_live` raise explanatory errors and leave the record alone, while a
-finished stream that became an available replay (`was_live`/`not_live`) is downloaded and
-converted to a `downloaded` station in place. `_prepare_downloaded` handles the inverse gap:
-a missing local file is re-downloaded from the canonical source.
+A station's `kind` is not fixed. `prepare` re-inspects the canonical URL on every play of a
+live station: `is_upcoming` and `post_live` raise explanatory errors and leave the record
+alone, while a finished stream that became an available replay (`was_live`/`not_live`) is
+downloaded and converted to a `downloaded` station in place. A downloaded station whose file
+is missing is re-downloaded from the canonical source.
 
 ## Conventions
 
-- Every module starts with `from __future__ import annotations`; annotations throughout.
-- Long, unabbreviated local names (`normalized_query`, `resolved_audio_dir`). Comments are
-  rare and reserved for non-obvious intent.
+- Strict TypeScript (`strict`, `noUnusedLocals`, `noUnusedParameters`). No `any`.
+- Long, unabbreviated local names (`normalizedQuery`, `resolvedAudioDir`). Comments are rare and
+  reserved for non-obvious intent.
 - Errors carry user-facing sentences, not codes. Success goes to stdout; diagnostics to
-  stderr. `--json` prints exactly one document with `sort_keys=True` and nothing else.
-- Exit codes are a public contract documented in `help_text.py` and asserted in `test_cli.py`:
-  0 ok, 1 internal, 2 usage, 3 not found, 4 ambiguous, 5 dependency/source/playback,
-  6 conflict, 7 confirmation required.
-- Any change to behavior, output, or exit codes has to be reflected in `help_text.py`
-  (both `HUMAN_EPILOG` and `AGENT_HELP`) and `README.md`. The agent contract is meant to be
-  sufficient without reading the source.
+  stderr. `--json` prints exactly one document with sorted keys and nothing else.
+- Exit codes are a public contract documented in `help-text.ts` and asserted in
+  `tests/cli.test.ts`: 0 ok, 1 internal, 2 usage, 3 not found, 4 ambiguous,
+  5 dependency/source/playback, 6 conflict, 7 confirmation required.
+- Any change to behavior, output, or exit codes has to be reflected in `help-text.ts` (both
+  the epilog and `AGENT_HELP`), the per-command help in `args.ts`, `README.md`, and the golden
+  files in `tests/fixtures/golden/` (regenerate deliberately and note it in `tests/PORTING.md`).
+  The agent contract is meant to be sufficient without reading the source.
 
 ## Testing approach
 
-No network, no real `mpv`, `yt-dlp`, or `fzf`. Two patterns:
+No network, no real `mpv`, `yt-dlp`, or `fzf`. Three patterns:
 
-1. **Injected fakes** for service-level tests (`test_app.py`, `test_cli.py`, `test_picker.py`)
-   using the constructor seams on `RadioService` and `main()`
-   (`service_factory`, `picker_factory`, `stdin`, `environ`).
-2. **Fake executables on disk** for the subprocess boundary (`test_youtube.py`,
-   `test_player.py`) via `tests/fakes.py` — generated Python scripts that record their argv to
-   a JSONL file and emit canned output. This is how argv construction gets asserted.
+1. **Injected fakes** for service-level tests (`app`, `cli`, `picker`) using the constructor
+   seams on `RadioService` and `main()` (`serviceFactory`, `pickerFactory`, `stdin`,
+   `environ`). Shared fakes are in `tests/helpers.ts`.
+2. **Fake executables on disk** for the subprocess boundary (`youtube.test.ts`, `e2e.test.ts`):
+   small Node scripts that record their argv and emit canned output.
+3. **Real processes and sockets** where the behavior is the point: `lock.test.ts` spawns child
+   processes (concurrent adds, a killed lock holder), `player.test.ts` kills a real child that
+   ignores SIGTERM and serves mpv IPC over a real unix socket.
 
-Every test builds an isolated library with `AppPaths.for_test(tmpdir)`.
+`parity.test.ts` and `help.test.ts` compare output byte for byte with golden files that
+Python 0.2.0 produced; `tests/fixtures/README.md` explains where they came from.
 
-`ScriptedPicker` pops selections off a list, so **every session test must script a terminating
-`Quit` or `None`**, or it raises `IndexError` instead of hanging. A selection entry is a label,
-`None` to cancel, or `("key", "ctrl-o")` to simulate an accelerator.
+Every test builds an isolated library with `AppPaths.forTest(tmpdir)` (or `TempRoots`).
+
+`ScriptedPicker` takes a list of selections, so **every session test must script a terminating
+`Quit` or `null`**, or it throws instead of hanging. An entry is a label, `null` to cancel, or
+`{ key: "ctrl-o" }` to simulate an accelerator.
 
 The suite never launches real `fzf`, `mpv`, or `yt-dlp`. To verify the interactive session for
-real, drive `fzf` inside a pty: the child needs the pty as its **controlling terminal**
-(`os.setsid()` then `ioctl(TIOCSCTTY)`), because fzf takes its candidate list from stdin but
-reads keystrokes from `/dev/tty`. Drain the pty on a thread or fzf's redraws will block it.
+real, drive `fzf` inside a pty: the child needs the pty as its **controlling terminal**,
+because fzf takes its candidate list from stdin but reads keystrokes from `/dev/tty`. Drain the
+pty or fzf's redraws will block it.
 
 ## Releasing
 
-The version string appears in three places and they must stay in lockstep:
-`pyproject.toml`, `src/traumajunkee_radio/__init__.py` (`__version__`), and
-`Formula/traumajunkee-radio.rb` (the two `--version` assertions in the `test do` block).
-Bump the first two while developing and leave the formula alone until release, since its
-assertions are checked against the tagged revision, not the working tree.
+The version string lives in two places that must stay in lockstep: `package.json` and
+`src/version.ts` (`VERSION`). `tests/e2e.test.ts` fails if they differ.
 
-The formula pins a git `tag` **and** `revision` pointing at this local checkout, so a release
-is: bump the version, commit, tag `vX.Y.Z`, then update the formula's `tag` and `revision` to
-that commit in a separate `build: release Homebrew formula X.Y.Z` commit. Homebrew's source
-cache may need to be refreshed before it sees the new revision.
+A release is: bump both, `bun run build`, `bun test`, `npm pack --dry-run` to check the file
+list, commit, tag `vX.Y.Z`, `npm publish`. Do not publish without being asked.
 
 Commit subjects follow Conventional Commits (`feat:`, `fix:`, `docs:`, `build:`, `refactor:`,
 `chore:`) in the imperative mood.

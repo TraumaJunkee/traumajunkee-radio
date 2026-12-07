@@ -1,0 +1,9 @@
+usage: traumajunkee-radio search [-h] [--exact] [--json] QUERY [QUERY ...]
+
+positional arguments:
+  QUERY
+
+options:
+  -h, --help  show this help message and exit
+  --exact     require an exact station name
+  --json      print the matches as JSON

@@ -1,0 +1,5 @@
+usage: traumajunkee-radio status [-h] [--json]
+
+options:
+  -h, --help  show this help message and exit
+  --json      print the status JSON document
