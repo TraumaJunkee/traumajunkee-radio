@@ -3,6 +3,25 @@
   "version": "0.3.0",
   "description": "Personal YouTube audio station manager for macOS",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TraumaJunkee/traumajunkee-radio.git"
+  },
+  "homepage": "https://github.com/TraumaJunkee/traumajunkee-radio#readme",
+  "bugs": {
+    "url": "https://github.com/TraumaJunkee/traumajunkee-radio/issues"
+  },
+  "keywords": [
+    "youtube",
+    "radio",
+    "audio",
+    "mpv",
+    "yt-dlp",
+    "fzf",
+    "terminal",
+    "cli",
+    "macos"
+  ],
   "author": "Adam Walton",
   "type": "module",
   "os": [
