@@ -55,7 +55,13 @@ describe("ISC-11: output is byte-identical to Python 0.2.0 for one fixture regis
         });
 
         const expected = index[testCase.id] as { exit: number; stderr: string };
-        const goldenBytes = readFileSync(path.join(FIXTURES, "golden", `${testCase.id}.out`));
+        let golden = readFileSync(path.join(FIXTURES, "golden", `${testCase.id}.out`), "utf8");
+        if (testCase.id === "help") {
+          // The one deliberate difference from 0.2.0: --help also lists the setup command.
+          const deleteLine = "    delete          delete a station and its managed audio\n";
+          golden = golden.replace(deleteLine, `${deleteLine}    setup           check for mpv, yt-dlp and fzf and install what is missing\n`);
+        }
+        const goldenBytes = Buffer.from(golden, "utf8");
         expect(code).toBe(expected.exit);
         expect(stderr.text).toBe(expected.stderr);
         expect(Buffer.from(stdout.text, "utf8").equals(goldenBytes)).toBe(true);

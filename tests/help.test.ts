@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { COMMANDS } from "../src/args.js";
+import { ADDED_COMMANDS, COMMANDS } from "../src/args.js";
 import { AGENT_HELP, HUMAN_DESCRIPTION } from "../src/help-text.js";
 import { StringInput, TextCollector } from "../src/io.js";
 import { main } from "../src/main.js";
@@ -11,6 +11,11 @@ import { ExitCode } from "../src/errors.js";
 const GOLDEN = path.join(import.meta.dir, "fixtures", "golden");
 
 const golden = (id: string): string => readFileSync(path.join(GOLDEN, `${id}.out`), "utf8");
+
+/** The 0.2.0 --help page with the one line for the command added since (setup). */
+const SETUP_LINE = "    setup           check for mpv, yt-dlp and fzf and install what is missing\n";
+const DELETE_LINE = "    delete          delete a station and its managed audio\n";
+const currentHelp = (): string => golden("help").replace(DELETE_LINE, `${DELETE_LINE}${SETUP_LINE}`);
 
 async function run(argv: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   const stdout = new TextCollector();
@@ -58,18 +63,20 @@ describe("ISC-9: --help carries the same commands, accelerators, data paths and 
 
     expect(code).toBe(0);
     expect(stderr).toBe("");
-    expect(stdout).toBe(golden("help"));
+    // Identical to 0.2.0 apart from the one line that lists setup.
+    expect(currentHelp()).not.toBe(golden("help"));
+    expect(stdout).toBe(currentHelp());
   });
 
   test("-h and --help are the same page", async () => {
-    expect((await run(["-h"])).stdout).toBe(golden("help"));
-    expect((await run(["--h"])).stdout).toBe(golden("help"));
+    expect((await run(["-h"])).stdout).toBe(currentHelp());
+    expect((await run(["--h"])).stdout).toBe(currentHelp());
   });
 
   test("every command is listed with its help line", async () => {
     const { stdout } = await run(["--help"]);
 
-    for (const command of COMMANDS) {
+    for (const command of [...COMMANDS, ...ADDED_COMMANDS]) {
       expect(stdout).toMatch(new RegExp(`^    ${command} {2,}\\S`, "m"));
     }
   });
@@ -137,7 +144,7 @@ describe("ISC-36: the hidden commands are not advertised anywhere", () => {
     ["--help", ["--help"]],
     ["-h", ["-h"]],
     ["--agent-help", ["--agent-help"]],
-    ...COMMANDS.map((command): [string, string[]] => [`${command} --help`, [command, "--help"]]),
+    ...[...COMMANDS, ...ADDED_COMMANDS].map((command): [string, string[]] => [`${command} --help`, [command, "--help"]]),
   ];
 
   test.each(surfaces)("%s names none of the hidden commands", async (_label, argv) => {
@@ -159,5 +166,25 @@ describe("ISC-36: the hidden commands are not advertised anywhere", () => {
 
   test("a hidden command with no key still exits cleanly instead of falling to the usage error", async () => {
     expect((await run(["__preview"])).code).toBe(ExitCode.OK);
+  });
+});
+
+describe("ISC-49: --help lists the setup command", () => {
+  test("the command list names setup with what it does", async () => {
+    const { stdout } = await run(["--help"]);
+
+    expect(stdout).toContain("setup           check for mpv, yt-dlp and fzf and install what is missing");
+  });
+
+  test("setup --help documents --yes", async () => {
+    const { code, stdout } = await run(["setup", "--help"]);
+
+    expect(code).toBe(0);
+    expect(stdout).toContain("usage: traumajunkee-radio setup [-h] [--yes]");
+    expect(stdout).toContain("--yes");
+  });
+
+  test("the automation contract does not mention it", () => {
+    expect(AGENT_HELP).not.toMatch(/\bsetup\b/);
   });
 });

@@ -21,7 +21,15 @@ export const COMMANDS = [
   "delete",
 ] as const;
 
-export type CommandName = (typeof COMMANDS)[number];
+/**
+ * Commands added after 0.2.0. They appear in --help but not in --agent-help, which stays the
+ * 0.2.0 contract byte for byte.
+ */
+export const ADDED_COMMANDS = ["setup"] as const;
+
+const ALL_COMMANDS = [...COMMANDS, ...ADDED_COMMANDS] as const;
+
+export type CommandName = (typeof ALL_COMMANDS)[number];
 
 export interface ParsedArgs {
   noInteractive: boolean;
@@ -62,7 +70,7 @@ interface ParserSpec {
   positional: Positional | null;
 }
 
-const COMMAND_CHOICES = COMMANDS.map((name) => `'${name}'`).join(", ");
+const COMMAND_CHOICES = ALL_COMMANDS.map((name) => `'${name}'`).join(", ");
 
 const TOP_USAGE = `usage: traumajunkee-radio [-h] [--no-interactive] [--agent-help] [--version]
                           COMMAND ...
@@ -83,6 +91,7 @@ positional arguments:
     stop            stop controlled playback
     rename          rename a saved station
     delete          delete a station and its managed audio
+    setup           check for mpv, yt-dlp and fzf and install what is missing
 
 options:
   -h, --help        show this help message and exit
@@ -204,6 +213,16 @@ options:
 `,
     [NAME, EXACT],
     QUERY,
+  ),
+  setup: spec(
+    "setup",
+    "usage: traumajunkee-radio setup [-h] [--yes]",
+    `options:
+  -h, --help  show this help message and exit
+  --yes       install missing tools without asking
+`,
+    [YES],
+    null,
   ),
   delete: spec(
     "delete",
@@ -453,7 +472,7 @@ export function parseArguments(argv: readonly string[]): ParseResult {
     const extras = [...top.extras];
     if (top.rest !== null && top.rest.length > 0) {
       const [command, ...commandArguments] = top.rest as [string, ...string[]];
-      if (!(COMMANDS as readonly string[]).includes(command)) {
+      if (!(ALL_COMMANDS as readonly string[]).includes(command)) {
         throw usageError(
           TOP_USAGE,
           PROG,
@@ -494,7 +513,7 @@ export function normalizeArgv(argv: readonly string[]): string[] {
   const globalOptions = argv.filter((item) => item === "--no-interactive");
   let remaining = argv.filter((item) => item !== "--no-interactive");
   const first = remaining[0];
-  if (first !== undefined && !(COMMANDS as readonly string[]).includes(first) && !first.startsWith("-")) {
+  if (first !== undefined && !(ALL_COMMANDS as readonly string[]).includes(first) && !first.startsWith("-")) {
     remaining = ["play", ...remaining];
   }
   return [...globalOptions, ...remaining];

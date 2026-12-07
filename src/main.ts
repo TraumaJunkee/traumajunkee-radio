@@ -13,6 +13,7 @@ import { runClickCommand } from "./click.js";
 import { runRowsCommand } from "./rows.js";
 import { statusToRecord, type PlaybackStatus } from "./models.js";
 import { AppPaths } from "./paths.js";
+import { offerSetupBeforeMenu, runSetup, type SetupEnvironment } from "./setup.js";
 import { FzfPicker, runAdd, runSession, selectStation, type Picker } from "./picker.js";
 import { runPreviewCommand } from "./preview.js";
 import { pythonJson } from "./python-json.js";
@@ -28,6 +29,11 @@ export interface MainOptions {
   pickerFactory?: () => Picker;
   /** The command that runs this CLI again, for fzf's info pane. Defaults to node plus the running script. */
   selfCommand?: readonly string[] | null;
+  /**
+   * Seams for `setup` and the menu's offer to install missing tools: where to look beyond PATH
+   * and how to run brew. The menu offers only with the real fzf picker or when this is given.
+   */
+  setup?: Partial<Pick<SetupEnvironment, "extraDirs" | "runBrew">>;
 }
 
 function printStatus(stdout: Output, status: PlaybackStatus): void {
@@ -262,10 +268,23 @@ export async function main(argv: readonly string[], options: MainOptions): Promi
 
   let service: RadioService | null = null;
   try {
+    const setupEnvironment: SetupEnvironment = {
+      environ: options.environ ?? process.env,
+      stdin,
+      stdout,
+      ...options.setup,
+    };
+    if (args.command === "setup") {
+      // Needs no library: nothing here may create the data or cache directories.
+      return await runSetup(setupEnvironment, { yes: args.yes, interactive: !args.noInteractive && stdin.isTTY });
+    }
     const paths = AppPaths.fromEnvironment(options.environ ?? process.env);
     activePaths = paths;
     service = makeService(paths);
     const interactive = !args.noInteractive && stdin.isTTY;
+    if (interactive && args.command === null && (options.pickerFactory === undefined || options.setup !== undefined)) {
+      await offerSetupBeforeMenu(setupEnvironment);
+    }
     return await runCommand({ args, service, options, interactive, getPicker });
   } catch (error) {
     if (error instanceof AmbiguousMatchError) {

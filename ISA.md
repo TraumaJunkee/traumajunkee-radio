@@ -3,7 +3,7 @@ task: "Port traumajunkee-radio from Python to TypeScript for npm, macOS only"
 slug: 20261207-traumajunkee-radio-ts-port
 project: traumajunkee-radio
 phase: complete
-progress: 40/40
+progress: 51/51
 started: 2026-12-07T18:00:00Z
 updated: 2026-12-07T18:00:00Z
 absence_review: skipped — port of a working 0.2.0 with a fixed contract; anti-criteria come from Out of Scope
@@ -34,7 +34,9 @@ traumajunkee-radio is Adam's terminal radio: named YouTube videos and livestream
 
 - Publishing to npm, creating a public repo, or any push (needs Adam's explicit go-ahead).
 - Linux or Windows support.
-- New features beyond the three fixes.
+- New features beyond the three fixes, the F4 menu work and F5 setup (each added on Adam's request).
+- Installing Homebrew itself; setup only points at its install page.
+- An npm preinstall, install or postinstall script.
 - Replacing mpv, yt-dlp or fzf with JavaScript equivalents.
 
 ## Constraints
@@ -50,7 +52,7 @@ traumajunkee-radio is Adam's terminal radio: named YouTube videos and livestream
 
 - [x] ISC-1: `bunx tsc --noEmit` reports 0 errors under `strict: true`.
 - [x] ISC-2: `bun test` passes with 0 failures.
-- [x] ISC-3: The built CLI runs under Node: `node dist/cli.js --version` prints `traumajunkee-radio 0.3.0`.
+- [x] ISC-3: The built CLI runs under Node: `node dist/cli.js --version` prints the package.json version (`traumajunkee-radio 0.3.1`).
 - [x] ISC-4: `package.json` declares `os: ["darwin"]`, `engines.node >= 20`, `bin` entries `traumajunkee-radio`, `tjradio`, with no `dependencies` key.
 - [x] ISC-5: `npm pack --dry-run` lists no path outside `dist/`, `README.md`, `LICENSE`, `package.json`.
 - [x] ISC-6: Anti: no packed file contains `/Users/` or the string `adamwalton`.
@@ -103,13 +105,29 @@ Why: Adam asked for mouseover-style enhancements inside the TUI (2026-12-07: "go
 - [x] ISC-39: After that refresh the cursor stays on the row that was right-clicked.
 - [x] ISC-40: After that refresh any text typed in the search prompt is kept.
 
+### F5 · Dependency setup
+
+Adam, 2026-12-07: "Can we have those checked for via homebrew and installed if they're not there?"
+
+- [x] ISC-41: `tjradio setup` reports every required tool (mpv, yt-dlp, fzf) as found or missing.
+- [x] ISC-42: With every tool found, setup exits 0 without running brew.
+- [x] ISC-43: With a tool missing, `tjradio setup --yes` runs one `brew install` naming exactly the missing formulae.
+- [x] ISC-44: In a terminal without `--yes`, setup asks before installing.
+- [x] ISC-45: Answering no at that prompt installs nothing.
+- [x] ISC-46: Without a terminal or `--yes`, setup exits 5 printing the brew command for the missing tools, without installing.
+- [x] ISC-47: With Homebrew absent, setup exits 5 printing the Homebrew install URL.
+- [x] ISC-48: Bare `tjradio` in a terminal with a tool missing offers the setup prompt before the menu opens.
+- [x] ISC-49: `--help` lists the setup command.
+- [x] ISC-51: With Homebrew's bin folder off PATH, the CLI still finds Homebrew-installed tools for playback.
+- [x] ISC-50: Anti: package.json has no preinstall, install or postinstall script.
+
 ## Test Strategy
 
 | isc | type | check | threshold | tool | anchors_to | severity | tier |
 |-----|------|-------|-----------|------|------------|----------|------|
 | ISC-1 | bash | strict typecheck | exit 0 | `bunx tsc --noEmit` | literal |  |  |
 | ISC-2 | bash | test suite | exit 0 | `bun test` | literal |  |  |
-| ISC-3 | bash | node runs build | prints version | `bun run build && node dist/cli.js --version \| grep -qx 'traumajunkee-radio 0.3.0'` | literal |  |  |
+| ISC-3 | bash | node runs build | prints version | `bun run build && node dist/cli.js --version \| grep -qx 'traumajunkee-radio 0.3.1'` | literal |  |  |
 | ISC-4 | bash | package manifest fields | all present | `bun -e 'const p=require("./package.json");process.exit(!p.dependencies&&p.os?.[0]==="darwin"&&p.bin?.tjradio&&p.bin?.["traumajunkee-radio"]&&/20/.test(p.engines?.node)?0:1)'` | literal |  |  |
 | ISC-5 | bash | pack contents | only allowed paths | `npm pack --dry-run --json \| bun -e 'const f=JSON.parse(await Bun.stdin.text())[0].files.map(x=>x.path);process.exit(f.every(p=>/^(dist\/|README\.md$|LICENSE$|package\.json$)/.test(p))?0:1)'` | literal |  |  |
 | ISC-6 | bash | no private paths packed | 0 hits | `! (rg -l '/Users/\|adamwalton' dist README.md LICENSE package.json)` | literal |  |  |
@@ -146,6 +164,17 @@ Why: Adam asked for mouseover-style enhancements inside the TUI (2026-12-07: "go
 | ISC-38 | manual | rows refresh after right-click | new station named within 1s | builder right-clicks in real tmux, capture under Verification | derived: real use |  |  |
 | ISC-39 | manual | cursor kept | same row focused | same tmux run, capture under Verification | derived: real use |  |  |
 | ISC-40 | manual | query kept | prompt text unchanged | same tmux run with a typed query | derived: real use |  |  |
+| ISC-41 | bun-test | setup reports tools | found/missing per tool | `bun test tests/setup.test.ts` | literal |  |  |
+| ISC-42 | bun-test | nothing missing | exit 0, brew not run | `bun test tests/setup.test.ts` | literal |  |  |
+| ISC-43 | bun-test | --yes installs missing | one brew install, exact formulae | `bun test tests/setup.test.ts` | literal |  |  |
+| ISC-44 | bun-test | prompts in a terminal | question shown before brew | `bun test tests/setup.test.ts` | literal |  |  |
+| ISC-45 | bun-test | no means no | brew not run | `bun test tests/setup.test.ts` | literal |  |  |
+| ISC-46 | bun-test | non-terminal report | exit 5, command shown, brew not run | `bun test tests/setup.test.ts` | literal |  |  |
+| ISC-47 | bun-test | no Homebrew | URL shown, exit 5 | `bun test tests/setup.test.ts` | literal |  |  |
+| ISC-48 | manual | menu offers setup | prompt before menu | builder runs bare tjradio in real tmux with a tool hidden from PATH, capture under Verification | derived: real use |  |  |
+| ISC-49 | bun-test | help lists setup | present | `bun test tests/help.test.ts` | literal |  |  |
+| ISC-50 | bash | no install scripts | 0 hits | `! (rg -q '"(pre\|post)?install"' package.json)` | literal |  |  |
+| ISC-51 | bun-test | Homebrew folders on PATH for every lookup | appended at entry | `bun test tests/setup.test.ts` | literal |  |  |
 | ISC-36 | bun-test | help has no preview command | absent | `bun test tests/help.test.ts` | literal |  |  |
 
 ## Harness
@@ -169,6 +198,8 @@ teardown: node dist/cli.js stop
 - 2026-12-07: Node runtime target, not Bun, because npm users have Node.
 
 - 2026-12-07: Marquee drives fzf through `--listen` on a unix socket plus `refresh-preview`, because fzf has no timer of its own; a TCP port would let any local process send fzf actions.
+- 2026-12-07: Missing tools are installed by a `setup` command and a first-run offer from the menu, never an npm install script: bun skips lifecycle scripts on global installs, npm users can disable them, and installing system software unasked is hostile. `--agent-help` stays byte-identical to 0.2.0 (ISC-8); setup appears in `--help` only.
+- 2026-12-07: 0.3.1 adds F5 setup. The entry point appends Homebrew's bin folders to PATH (ISC-51) so playback, and mpv's own yt-dlp lookup, agree with what setup reports.
 - 2026-12-07: Duration is left out of the pane because the registry does not store it and adding it would change the schema 2 contract.
 
 ## Verification
@@ -192,3 +223,8 @@ teardown: node dist/cli.js stop
   - ISC-40: with "ra" typed, a right-click on "Charlie Radio" left the prompt at "Radio> ra" and the filtered list gained "Playback controls: Charlie Radio".
   - ctrl-o in that menu (opened with nothing playing) paused the clicked station.
 - 2026-12-07: Accelerators are now always armed on the main menu, because fzf cannot add `--expect` keys while running; pressing one with nothing playing reopens the menu with "Nothing is playing." (0.2.0 ignored the key).
+- 2026-12-07 F5 setup (0.3.1): 41 runnable rows rerun, exit 0; `bun test` 420 pass. Real CLI with a fake brew that links the real tools, nothing on PATH, `TRAUMAJUNKEE_RADIO_HOMEBREW_DIRS=` (Adam's mpv untouched):
+  - ISC-46: `setup </dev/null` listed all three missing, printed `brew install mpv yt-dlp fzf`, exit 5, brew log empty.
+  - ISC-48: bare `tjradio` in tmux showed "Missing required tools: mpv, yt-dlp, fzf." and "Install mpv, yt-dlp, fzf with Homebrew? [Y/n]" before the menu; Enter ran one `install mpv yt-dlp fzf`, printed "Installed. Opening the radio.", then the real fzf menu opened; Esc exited 0.
+  - ISC-42: setup run again reported all three found, "Everything is installed.", exit 0, no new brew call.
+  - Found while verifying: the ISC-51 PATH change let an e2e test reach the real mpv in /opt/homebrew/bin; the e2e sandbox now sets `TRAUMAJUNKEE_RADIO_HOMEBREW_DIRS=` (empty) so no test can find a real tool.

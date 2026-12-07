@@ -23,8 +23,18 @@ Requirements: macOS, Node 20 or newer, and three command-line tools that do the
 real work. `traumajunkee-radio` itself has no runtime dependencies.
 
 ```sh
-brew install mpv yt-dlp fzf
 npm install -g traumajunkee-radio
+tjradio setup
+```
+
+`tjradio setup` checks for mpv, yt-dlp and fzf and, with your yes, installs
+whichever are missing with one `brew install`. Add `--yes` to skip the question.
+It never installs Homebrew itself (see https://brew.sh) and never runs from npm's
+install step. Opening `tjradio` in a terminal with a tool missing offers the same
+install before the menu. To do it by hand instead:
+
+```sh
+brew install mpv yt-dlp fzf
 ```
 
 Confirm the installation:
@@ -210,7 +220,9 @@ It is held only briefly, never while a download runs, and a lock left behind by
 a crashed command clears itself.
 
 `TRAUMAJUNKEE_RADIO_DATA_DIR` and `TRAUMAJUNKEE_RADIO_CACHE_DIR` override those roots for testing
-or an isolated library.
+or an isolated library. The tool also looks for mpv, yt-dlp and fzf in `/opt/homebrew/bin` and
+`/usr/local/bin` when they are not on `PATH`; `TRAUMAJUNKEE_RADIO_HOMEBREW_DIRS` (colon-separated)
+changes those folders, and setting it empty turns that search off.
 
 ## Troubleshooting
 

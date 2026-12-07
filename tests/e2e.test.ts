@@ -62,6 +62,8 @@ function sandbox(options: { fixtureLibrary?: boolean } = {}): Sandbox {
     binDir,
     env: {
       PATH: `${binDir}:/usr/bin:/bin`,
+      // The CLI appends Homebrew's folders to PATH; switch that off so no real mpv or yt-dlp is found.
+      TRAUMAJUNKEE_RADIO_HOMEBREW_DIRS: "",
       HOME: root,
       TRAUMAJUNKEE_RADIO_DATA_DIR: dataDir,
       TRAUMAJUNKEE_RADIO_CACHE_DIR: cacheDir,
@@ -120,7 +122,7 @@ describe("the built CLI under Node", () => {
     const { code, stdout } = runCli(box, ["--version"]);
 
     expect(code).toBe(0);
-    expect(stdout).toBe("traumajunkee-radio 0.3.0\n");
+    expect(stdout).toBe("traumajunkee-radio 0.3.1\n");
   });
 
   test("the entry file is executable and starts with a node shebang", () => {
