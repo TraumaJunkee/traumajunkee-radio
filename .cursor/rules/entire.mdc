@@ -1,0 +1,13 @@
+---
+description: Entire workflow and git push policy
+alwaysApply: true
+---
+
+Read .entire/agent-guide.md for this repository's workflow, source inspection, and verification guidance.
+
+## Git remotes
+
+Push to Entire, not GitHub. Entire and GitHub mirror each other, so a push to Entire reaches GitHub as well; never push to GitHub separately.
+
+- Entire remote (`origin`): `entire://aws-us-east-2.entire.io/gh/traumajunkee/traumajunkee-radio`
+- Fetch and compare state against Entire. If Entire and GitHub disagree, Entire wins.

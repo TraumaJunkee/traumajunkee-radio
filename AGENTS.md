@@ -221,3 +221,17 @@ list, commit, tag `vX.Y.Z`, `npm publish`. Do not publish without being asked.
 
 Commit subjects follow Conventional Commits (`feat:`, `fix:`, `docs:`, `build:`, `refactor:`,
 `chore:`) in the imperative mood.
+
+<!-- entire-agent:begin -->
+Read .entire/agent-guide.md for this repository's workflow, source inspection, and verification guidance.
+@.entire/agent-guide.md
+<!-- entire-agent:end -->
+
+<!-- git-remote-policy:begin -->
+## Git remotes
+
+Push to Entire, not GitHub. Entire and GitHub mirror each other, so a push to Entire reaches GitHub as well; never push to GitHub separately.
+
+- Entire remote (`origin`): `entire://aws-us-east-2.entire.io/gh/traumajunkee/traumajunkee-radio`
+- Fetch and compare state against Entire. If Entire and GitHub disagree, Entire wins.
+<!-- git-remote-policy:end -->
