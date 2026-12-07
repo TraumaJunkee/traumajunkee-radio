@@ -3,7 +3,7 @@ task: "Port traumajunkee-radio from Python to TypeScript for npm, macOS only"
 slug: 20261207-traumajunkee-radio-ts-port
 project: traumajunkee-radio
 phase: complete
-progress: 24/24
+progress: 37/37
 started: 2026-12-07T18:00:00Z
 updated: 2026-12-07T18:00:00Z
 absence_review: skipped — port of a working 0.2.0 with a fixed contract; anti-criteria come from Out of Scope
@@ -82,6 +82,24 @@ traumajunkee-radio is Adam's terminal radio: named YouTube videos and livestream
 - [x] ISC-19: The interactive menu opens in fzf with the current station listed first.
 - [x] ISC-24: The interactive menu binds ctrl-o, ctrl-r, ctrl-s to pause, start over, stop as in 0.2.0.
 
+### F4 · Menu info pane and mouse
+
+Why: Adam asked for mouseover-style enhancements inside the TUI (2026-12-07: "go, wrap plus marquee on the title only", after approving the info pane and right-click ideas).
+
+- [x] ISC-25: Highlighting a station row shows a preview pane with the source title, kind, last played time, a `youtu.be/<id>` link.
+- [x] ISC-37: The pane for a downloaded station also shows its audio file size.
+- [x] ISC-26: Highlighting a non-station row shows a one-line description of that action in the pane.
+- [x] ISC-27: The pane is hidden when the terminal is narrower than 80 columns.
+- [x] ISC-28: Pane lines longer than the pane wrap instead of being cut off.
+- [x] ISC-29: A title longer than the pane width scrolls as a marquee.
+- [x] ISC-30: A title that fits the pane stays still.
+- [x] ISC-31: Between two marquee ticks, every pane line except the title is identical.
+- [x] ISC-32: Closing the menu leaves no ticker process running.
+- [x] ISC-33: Anti: fzf listens on a unix socket inside the 0700 cache dir, never a TCP port.
+- [x] ISC-34: Right-clicking a station that is not playing starts it while the menu stays open.
+- [x] ISC-35: Right-clicking the playing station toggles pause or resume while the menu stays open.
+- [x] ISC-36: Anti: the hidden preview command is absent from `--help` output.
+
 ## Test Strategy
 
 | isc | type | check | threshold | tool | anchors_to | severity | tier |
@@ -110,6 +128,19 @@ traumajunkee-radio is Adam's terminal radio: named YouTube videos and livestream
 | ISC-18 | manual | real end-to-end run | every step exit 0 | builder runs the sequence against an isolated data dir, output captured under Verification | derived: real use |  |  |
 | ISC-19 | manual | interactive menu order | current first | builder opens the menu in a real terminal, capture under Verification | derived: real use |  |  |
 | ISC-24 | bun-test | fzf bindings | same as 0.2.0 | `bun test tests/picker.test.ts` | literal |  |  |
+| ISC-25 | bun-test | station preview content | all fields | `bun test tests/preview.test.ts` | literal |  |  |
+| ISC-37 | bun-test | file size shown | present | `bun test tests/preview.test.ts` | literal |  |  |
+| ISC-26 | bun-test | action row preview | one line each | `bun test tests/preview.test.ts` | literal |  |  |
+| ISC-27 | bun-test | narrow terminal hides pane | fzf arg present | `bun test tests/picker.test.ts` | literal |  |  |
+| ISC-28 | bun-test | wrap flag | fzf arg present | `bun test tests/picker.test.ts` | literal |  |  |
+| ISC-29 | bun-test | marquee shifts long title | frames differ | `bun test tests/marquee.test.ts` | literal |  |  |
+| ISC-30 | bun-test | short title static | frames equal | `bun test tests/marquee.test.ts` | literal |  |  |
+| ISC-31 | bun-test | only title line changes | other lines equal | `bun test tests/marquee.test.ts` | literal |  |  |
+| ISC-32 | manual | no ticker after quit | 0 processes | builder quits the real menu in tmux and checks pgrep, capture under Verification | derived: real use |  |  |
+| ISC-33 | bun-test | listen target is a socket path | no port | `bun test tests/picker.test.ts` | literal |  |  |
+| ISC-34 | manual | right-click plays | status playing | builder right-clicks in tmux via mouse escape sequence, capture under Verification | derived: real use |  |  |
+| ISC-35 | manual | right-click toggles | status paused then playing | same tmux run, capture under Verification | derived: real use |  |  |
+| ISC-36 | bun-test | help has no preview command | absent | `bun test tests/help.test.ts` | literal |  |  |
 
 ## Harness
 
@@ -131,6 +162,9 @@ teardown: node dist/cli.js stop
 - 2026-12-07: Version 0.3.0, not 1.0.0: same product, new runtime.
 - 2026-12-07: Node runtime target, not Bun, because npm users have Node.
 
+- 2026-12-07: Marquee drives fzf through `--listen` on a unix socket plus `refresh-preview`, because fzf has no timer of its own; a TCP port would let any local process send fzf actions.
+- 2026-12-07: Duration is left out of the pane because the registry does not store it and adding it would change the schema 2 contract.
+
 ## Verification
 
 ## Status
@@ -139,3 +173,10 @@ teardown: node dist/cli.js stop
 - ISC-18: real run under Node 26 against an isolated data dir: add `jNQXAC9IVRw` (downloaded `.webm` via real yt-dlp), list, play, status `playing`, pause, resume, restart, stop (no mpv left), delete (audio dir empty), every step exit 0.
 - ISC-19/24: interactive menu driven in a real tmux pty with real fzf: header "Now playing: Zoo Test", current station first after Playback controls; ctrl-o paused then resumed (confirmed by `status`), ctrl-s stopped, Esc quit.
 - acceptance: pass 2026-12-07 builder run of the real CLI commands (CLI tier, SKILL.md § Acceptance); evidence above.
+- 2026-12-07 F4: all 31 runnable rows rerun by the main session, exit 0; `bun test` 361 pass.
+- ISC-29/30/31: real fzf 0.75 in tmux at 110 cols, a real downloaded station with a long title; title line sampled every 0.5s shifted one grapheme each time across the `   •   ` gap while Kind, Last played, Link, Size lines stayed identical.
+- ISC-34/35: real SGR right-click escape sequences sent to the pane: click on a non-playing station started it (status Playing, header "Now playing: Rick"); four further clicks alternated Paused, Playing, Paused, Playing, each held across 6 samples over 2.4s; right-click on "Add a station" changed nothing, menu stayed open.
+- ISC-32: after Esc, no `fzf-*` dir in the cache and no ticker node process left.
+- Learned: two mpv instances with `--input-media-keys=yes` at once make macOS pause one of them; this produced a false toggle failure while Adam's real player was running. Real use has one player; test runs must not overlap a live player.
+- Known gap, not a criterion yet: after a right-click the list rows (e.g. "Playback controls: <station>") keep the old station until the menu reopens; header and pane do refresh.
+- acceptance: pass 2026-12-07 builder run of the real menu (CLI tier); evidence above.

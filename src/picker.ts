@@ -1,5 +1,10 @@
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import path from "node:path";
+
 import { DependencyError, DuplicateStationError, TraumajunkeeRadioError, UsageError } from "./errors.js";
+import { PANE_STILL_MARKER, startPreviewTicker, type ActionPoster, type Ticker } from "./fzf-control.js";
 import type { LineInput, Output } from "./io.js";
+import { MARQUEE_TICK_MS } from "./marquee.js";
 import type { PlaybackStatus, Station } from "./models.js";
 import { stationMenuOrder } from "./ordering.js";
 import { findExecutable, runProcess, type RunResult } from "./process.js";
@@ -40,6 +45,8 @@ export interface PickerResult {
 export interface SelectOptions {
   header?: string | null;
   expect?: readonly string[];
+  /** Show the info pane for the highlighted row and bind right-click to play or pause. */
+  preview?: boolean;
 }
 
 export interface Picker {
@@ -54,13 +61,141 @@ const defaultRunner: FzfRunner = (command, input) => {
   return runProcess(executable, args, { input });
 };
 
+
+/** Where the info pane's helper commands live: this program, started again by fzf. */
+export interface PreviewSupport {
+  /** The command that runs this CLI as an argument array, for example [node, cli.js]. */
+  selfCommand: readonly string[];
+  /** The cache directory. fzf's control socket is made inside a private directory under it. */
+  cacheDir: string;
+  /** How often the pane is redrawn. Defaults to the marquee tick. */
+  tickMs?: number;
+  /** Test seam: replaces the HTTP call to fzf's socket. */
+  post?: ActionPoster;
+}
+
+/** The info pane is `PREVIEW_PERCENT` of the terminal wide, and hidden below `PREVIEW_MIN_COLUMNS` columns. */
+export const PREVIEW_PERCENT = 35;
+export const PREVIEW_MIN_COLUMNS = 80;
+export const PREVIEW_WINDOW = `right,${PREVIEW_PERCENT}%,wrap,border-left`;
+/**
+ * fzf's own `<N(hidden)` threshold compares N with the preview window's width, not the
+ * terminal's, and at these percentages that width does not change between 79 and 80
+ * columns, so it cannot express "narrower than 80 columns". This binding does, on start and
+ * on every resize. $FZF_COLUMNS is the terminal width minus the 4 columns taken by
+ * `--border` (measured on fzf 0.75: an 80 column terminal reports 76).
+ */
+export const PREVIEW_FRAME_COLUMNS = 4;
+export const PREVIEW_VISIBILITY_BINDING =
+  `start,resize:transform:[ "$FZF_COLUMNS" -lt ${PREVIEW_MIN_COLUMNS - PREVIEW_FRAME_COLUMNS} ] && echo hide-preview || echo show-preview`;
+
+/** macOS limits a unix socket path to 103 bytes; leave a little room. */
+const MAX_SOCKET_PATH_BYTES = 100;
+
+/** Quotes one word for the shell that fzf runs its --preview and execute commands in. */
+export function shellQuote(word: string): string {
+  return `'${word.replace(/'/g, `'\\''`)}'`;
+}
+
+interface Control {
+  /** The unix socket path fzf is told to listen on, or null when one could not be made safely. */
+  socketPath: string | null;
+  /** Stops the ticker and removes the socket directory. Idempotent; safe from an exit handler. */
+  close(): void;
+  /** Starts redrawing the pane. Call right before fzf starts. */
+  startTicking(): void;
+}
+
+function openControl(support: PreviewSupport): Control {
+  let directory: string | null = null;
+  let socketPath: string | null = null;
+  try {
+    mkdirSync(support.cacheDir, { recursive: true, mode: 0o700 });
+    // A private directory of our own: its 0700 mode holds even if the cache directory
+    // itself was created looser, so no other user can reach fzf's action socket.
+    directory = mkdtempSync(path.join(support.cacheDir, "fzf-"));
+    chmodSync(directory, 0o700);
+    const candidate = path.join(directory, "fzf.sock");
+    if (Buffer.byteLength(candidate) <= MAX_SOCKET_PATH_BYTES) {
+      socketPath = candidate;
+    }
+  } catch {
+    socketPath = null;
+  }
+  if (socketPath === null && directory !== null) {
+    rmSync(directory, { recursive: true, force: true });
+    directory = null;
+  }
+  let ticker: Ticker | null = null;
+  let closed = false;
+  const close = (): void => {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    ticker?.stop();
+    process.removeListener("exit", close);
+    process.removeListener("SIGTERM", onSignal);
+    process.removeListener("SIGHUP", onSignal);
+    if (directory !== null) {
+      try {
+        rmSync(directory, { recursive: true, force: true });
+      } catch {
+        // Nothing more can be done from an exit path.
+      }
+    }
+  };
+  const onSignal = (signal: NodeJS.Signals): void => {
+    close();
+    // Our handler replaced the default; with it gone, re-raising ends the process as usual.
+    process.kill(process.pid, signal);
+  };
+  process.once("exit", close);
+  process.once("SIGTERM", onSignal);
+  process.once("SIGHUP", onSignal);
+  return {
+    socketPath,
+    close,
+    startTicking(): void {
+      if (socketPath !== null && ticker === null && !closed) {
+        ticker = startPreviewTicker(socketPath, {
+          intervalMs: support.tickMs ?? MARQUEE_TICK_MS,
+          apiKey: process.env["FZF_API_KEY"],
+          skip: () => directory !== null && existsSync(path.join(directory, PANE_STILL_MARKER)),
+          ...(support.post ? { post: support.post } : {}),
+        });
+      }
+    },
+  };
+}
+
+/** The fzf flags that add the info pane and the right-click binding. */
+export function previewFlags(support: PreviewSupport, socketPath: string | null, accelerators: boolean): string[] {
+  const self = support.selfCommand.map(shellQuote).join(" ");
+  const clickFlags = accelerators ? "--accelerators " : "";
+  const flags = [
+    `--preview=${self} __preview {2}`,
+    `--preview-window=${PREVIEW_WINDOW}`,
+    `--bind=${PREVIEW_VISIBILITY_BINDING}`,
+    // The colon form takes the rest of the value as the command, so no quoting of ) or , is needed.
+    // The command is backgrounded so fzf stays responsive while a station starts.
+    `--bind=right-click:execute-silent:${self} __click ${clickFlags}{1} {2} >/dev/null 2>&1 </dev/null &`,
+  ];
+  if (socketPath !== null) {
+    flags.push(`--listen=${socketPath}`);
+  }
+  return flags;
+}
+
 export class FzfPicker implements Picker {
   private readonly executable: string | null;
   private readonly runner: FzfRunner;
+  private readonly preview: PreviewSupport | null;
 
-  constructor(options: { executable?: string; runner?: FzfRunner } = {}) {
+  constructor(options: { executable?: string; runner?: FzfRunner; preview?: PreviewSupport } = {}) {
     this.executable = options.executable ?? null;
     this.runner = options.runner ?? defaultRunner;
+    this.preview = options.preview ?? null;
   }
 
   private resolvedExecutable(): string {
@@ -97,11 +232,19 @@ export class FzfPicker implements Picker {
     if (expected.length > 0) {
       command.push(`--expect=${expected.join(",")}`);
     }
+    const control = options.preview && this.preview !== null ? openControl(this.preview) : null;
     let completed: RunResult;
     try {
+      if (control !== null && this.preview !== null) {
+        command.push(...previewFlags(this.preview, control.socketPath, expected.length > 0));
+        control.startTicking();
+      }
       completed = await this.runner(command, rows);
     } catch (error) {
       throw new DependencyError(`Could not start fzf: ${(error as Error).message}`);
+    } finally {
+      // Every way out of the menu passes here: a choice, Esc, ctrl-c in fzf, a failure.
+      control?.close();
     }
     const output = completed.stdout.replace(/\n+$/, "");
     const lines = output ? output.split("\n") : [];
@@ -341,13 +484,18 @@ export function mainMenuItems(stations: readonly Station[], playback: PlaybackSt
   return items;
 }
 
-export function mainMenuHeader(playback: PlaybackStatus): string {
+/**
+ * The menu header. `accelerators` says whether fzf was started with the playback keys
+ * armed, which is what decides if the hint for them is true. It defaults to "something
+ * is playing", which is how the menu arms them.
+ */
+export function mainMenuHeader(playback: PlaybackStatus, options: { accelerators?: boolean } = {}): string {
   const lines: string[] = [];
   if (playback.state !== "stopped") {
     lines.push(`${playback.paused ? "Paused" : "Now playing"}: ${playback.stationName}`);
   }
   lines.push(NAVIGATION_HINT);
-  if (playback.state !== "stopped") {
+  if (options.accelerators ?? playback.state !== "stopped") {
     lines.push(ACCELERATOR_HINT);
   }
   return lines.join("\n");
@@ -419,6 +567,7 @@ export async function runSession(service: RadioService, picker: Picker, io: Sess
     const result = await picker.select(mainMenuItems(ordered, playback), "Radio> ", {
       header: mainMenuHeader(playback),
       expect: playback.state !== "stopped" ? PLAYBACK_KEYS : [],
+      preview: true,
     });
     if (result === null) {
       return 0;

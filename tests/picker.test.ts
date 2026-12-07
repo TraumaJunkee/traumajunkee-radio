@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import path from "node:path";
 
 import type { AddResult, PlayResult, RadioService } from "../src/app.js";
 import { DependencyError, DuplicateStationError, NotFoundError, PlayerError } from "../src/errors.js";
+import { PANE_STILL_MARKER } from "../src/fzf-control.js";
 import { StringInput, TextCollector } from "../src/io.js";
 import { Station, stoppedStatus, type PlaybackStatus } from "../src/models.js";
 import {
@@ -10,6 +15,10 @@ import {
   NAVIGATION_HINT,
   PAUSE_KEY,
   PLAYBACK_KEYS,
+  PREVIEW_MIN_COLUMNS,
+  PREVIEW_PERCENT,
+  PREVIEW_VISIBILITY_BINDING,
+  PREVIEW_WINDOW,
   RESTART_KEY,
   STOP_KEY,
   mainMenuHeader,
@@ -18,11 +27,13 @@ import {
   playbackItems,
   runSession,
   selectStation,
+  shellQuote,
   type FzfRunner,
   type PickerItem,
+  type PreviewSupport,
 } from "../src/picker.js";
 import type { RunResult } from "../src/process.js";
-import { ScriptedPicker, TempRoots, downloadedStation, playing } from "./helpers.js";
+import { ScriptedPicker, TempRoots, downloadedStation, playing, sleep, waitUntil } from "./helpers.js";
 
 const roots = new TempRoots();
 afterEach(() => roots.cleanup());
@@ -537,5 +548,462 @@ describe("SessionTests", () => {
     await expect(runSession(service as unknown as RadioService, picker, { stdin: new StringInput(""), stdout: new TextCollector(), stderr: new TextCollector() })).rejects.toBeInstanceOf(
       DependencyError,
     );
+  });
+});
+
+const item = pickerItem("station", "abcdefghijk", "Morrowind Lo-Fi");
+const ROW = "station\tabcdefghijk\tMorrowind Lo-Fi\n";
+const OK: RunResult = { status: 0, signal: null, stdout: ROW, stderr: "" };
+
+const SELF = ["/usr/local/bin/node", "/opt/traumajunkee-radio/dist/cli.js"] as const;
+
+function supportIn(root: string, extra: Partial<PreviewSupport> = {}): PreviewSupport {
+  return { selfCommand: SELF, cacheDir: path.join(root, "cache"), tickMs: 10, post: async () => true, ...extra };
+}
+
+/** Runs a fake fzf for `holdMs`, recording the command line. */
+class FakeFzf {
+  commands: string[][] = [];
+  socketDirectories: string[] = [];
+  /** Mode of the socket's directory at the moment fzf "started". */
+  directoryModes: number[] = [];
+
+  constructor(
+    private readonly holdMs = 0,
+    private readonly result: RunResult = OK,
+  ) {}
+
+  run: FzfRunner = async (command) => {
+    this.commands.push([...command]);
+    const listen = command.find((part) => part.startsWith("--listen="));
+    if (listen !== undefined) {
+      const directory = path.dirname(listen.slice("--listen=".length));
+      this.socketDirectories.push(directory);
+      this.directoryModes.push(statSync(directory).mode & 0o777);
+    }
+    if (this.holdMs > 0) {
+      await sleep(this.holdMs);
+    }
+    return this.result;
+  };
+
+  get command(): string[] {
+    return this.commands[0] as string[];
+  }
+}
+
+describe("ISC-27, ISC-28: the pane's size, wrapping and the 80 column limit", () => {
+  test("the preview command, window and visibility binding reach fzf", async () => {
+    const root = roots.make();
+    const fzf = new FakeFzf();
+    const picker = new FzfPicker({ executable: "fzf", runner: fzf.run, preview: supportIn(root) });
+
+    await picker.select([item], "Radio> ", { preview: true });
+
+    expect(fzf.command).toContain(
+      "--preview='/usr/local/bin/node' '/opt/traumajunkee-radio/dist/cli.js' __preview {2}",
+    );
+    expect(fzf.command).toContain(`--preview-window=${PREVIEW_WINDOW}`);
+    expect(fzf.command).toContain(`--bind=${PREVIEW_VISIBILITY_BINDING}`);
+  });
+
+  test("ISC-28: the window wraps long lines", () => {
+    expect(PREVIEW_WINDOW.split(",")).toContain("wrap");
+    expect(PREVIEW_WINDOW).toBe("right,35%,wrap,border-left");
+    expect(PREVIEW_PERCENT).toBe(35);
+  });
+
+  test("ISC-27: the pane is hidden when fzf is narrower than 80 terminal columns", () => {
+    // fzf reports the terminal width minus the 4 columns its --border takes, so 80 is 76.
+    expect(PREVIEW_MIN_COLUMNS).toBe(80);
+    expect(PREVIEW_VISIBILITY_BINDING).toBe(
+      'start,resize:transform:[ "$FZF_COLUMNS" -lt 76 ] && echo hide-preview || echo show-preview',
+    );
+  });
+
+  test("the visibility binding really decides by that rule (run through sh)", () => {
+    const rule = PREVIEW_VISIBILITY_BINDING.slice("start,resize:transform:".length);
+    const decide = (columns: number): string =>
+      spawnSync("sh", ["-c", rule], { env: { FZF_COLUMNS: String(columns), PATH: process.env["PATH"] ?? "" }, encoding: "utf8" }).stdout.trim();
+
+    // A terminal of N columns gives fzf N - 4.
+    expect(decide(79 - 4)).toBe("hide-preview");
+    expect(decide(80 - 4)).toBe("show-preview");
+    expect(decide(200 - 4)).toBe("show-preview");
+    expect(decide(40 - 4)).toBe("hide-preview");
+  });
+});
+
+describe("ISC-33: fzf listens on a unix socket inside a private directory of the cache", () => {
+  test("the --listen value is a .sock path under the cache directory, never a port", async () => {
+    const root = roots.make();
+    const support = supportIn(root);
+    const fzf = new FakeFzf();
+    await new FzfPicker({ executable: "fzf", runner: fzf.run, preview: support }).select([item], "Radio> ", { preview: true });
+
+    const listens = fzf.command.filter((part) => part.startsWith("--listen"));
+    expect(listens.length).toBe(1);
+    const value = (listens[0] as string).slice("--listen=".length);
+    expect(listens[0]).toStartWith("--listen=");
+    expect(path.isAbsolute(value)).toBe(true);
+    expect(value.startsWith(`${support.cacheDir}${path.sep}`)).toBe(true);
+    expect(value.endsWith(".sock")).toBe(true);
+    expect(value).not.toMatch(/^\d+$/);
+    expect(value).not.toMatch(/:\d+$/);
+    expect(fzf.command.some((part) => part.startsWith("--listen-unsafe"))).toBe(false);
+    expect(fzf.command).not.toContain("--listen");
+  });
+
+  test("that directory is mode 0700 even when the cache directory is not", async () => {
+    const root = roots.make();
+    const support = supportIn(root);
+    mkdirSync(support.cacheDir, { recursive: true });
+    chmodSync(support.cacheDir, 0o755);
+    const fzf = new FakeFzf();
+
+    await new FzfPicker({ executable: "fzf", runner: fzf.run, preview: support }).select([item], "Radio> ", { preview: true });
+
+    expect(fzf.directoryModes).toEqual([0o700]);
+  });
+
+  test("the cache directory is created 0700 when it does not exist yet", async () => {
+    const root = roots.make();
+    const support = supportIn(root);
+    await new FzfPicker({ executable: "fzf", runner: new FakeFzf().run, preview: support }).select([item], "Radio> ", { preview: true });
+
+    expect(statSync(support.cacheDir).mode & 0o777).toBe(0o700);
+  });
+
+  test("a cache path too long for a unix socket drops the control socket but keeps the pane", async () => {
+    const root = roots.make();
+    const support = supportIn(root, { cacheDir: path.join(root, "x".repeat(120)) });
+    const fzf = new FakeFzf();
+
+    await new FzfPicker({ executable: "fzf", runner: fzf.run, preview: support }).select([item], "Radio> ", { preview: true });
+
+    expect(fzf.command.some((part) => part.startsWith("--listen"))).toBe(false);
+    expect(fzf.command.some((part) => part.startsWith("--preview="))).toBe(true);
+    expect(readdirSync(support.cacheDir)).toEqual([]);
+  });
+});
+
+describe("right-click binding", () => {
+  test("it runs the hidden __click command in the background with the row's kind and key", async () => {
+    const root = roots.make();
+    const fzf = new FakeFzf();
+    await new FzfPicker({ executable: "fzf", runner: fzf.run, preview: supportIn(root) }).select([item], "Radio> ", { preview: true });
+
+    expect(fzf.command).toContain(
+      "--bind=right-click:execute-silent:'/usr/local/bin/node' '/opt/traumajunkee-radio/dist/cli.js' __click {1} {2} >/dev/null 2>&1 </dev/null &",
+    );
+  });
+
+  test("it says whether the accelerator keys are armed, so the header it redraws stays true", async () => {
+    const root = roots.make();
+    const fzf = new FakeFzf(0, { ...OK, stdout: `\n${ROW}` });
+    await new FzfPicker({ executable: "fzf", runner: fzf.run, preview: supportIn(root) }).select([item], "Radio> ", {
+      preview: true,
+      expect: ["ctrl-o"],
+    });
+
+    expect(fzf.command.find((part) => part.startsWith("--bind=right-click:"))).toContain("__click --accelerators {1} {2}");
+  });
+});
+
+describe("a menu without the pane", () => {
+  test("no preview flags unless the caller asks for them", async () => {
+    const fzf = new FakeFzf();
+    await new FzfPicker({ executable: "fzf", runner: fzf.run, preview: supportIn(roots.make()) }).select([item], "Rename> ");
+
+    expect(fzf.command.filter((part) => /preview|listen|right-click/.test(part))).toEqual([]);
+  });
+
+  test("no preview flags when the picker was built without support for them", async () => {
+    const fzf = new FakeFzf();
+    await new FzfPicker({ executable: "fzf", runner: fzf.run }).select([item], "Radio> ", { preview: true });
+
+    expect(fzf.command.filter((part) => /preview|listen|right-click/.test(part))).toEqual([]);
+  });
+
+  test("the main menu asks for the pane, the other menus do not", async () => {
+    const station = downloadedStation("Morrowind Lo-Fi", "abcdefghijk");
+    const service = {
+      listStations: () => [station],
+      status: async () => stoppedStatus(),
+    };
+    const picker = new ScriptedPicker(["Quit"]);
+    await runSession(service as unknown as RadioService, picker, {
+      stdin: new StringInput(""),
+      stdout: new TextCollector(),
+      stderr: new TextCollector(),
+    });
+
+    expect(picker.previews).toEqual([true]);
+  });
+});
+
+describe("shell quoting of the preview command", () => {
+  test("a word survives the trip through sh -c unchanged", () => {
+    const words = [
+      "/plain/path/cli.js",
+      "/with space/and 'quote'/cli.js",
+      '/dollar $HOME and `tick` and "double"/cli.js',
+      "/semi;colon && pipe | redirect > file/cli.js",
+      "/paren (a) {b} [c]/cli.js",
+      "/unicode ラジオ 東京/cli.js",
+      "",
+    ];
+    for (const word of words) {
+      const result = spawnSync("sh", ["-c", `printf %s ${shellQuote(word)}`], { encoding: "utf8" });
+      expect(result.stdout).toBe(word);
+    }
+  });
+
+  test("a node and script path with spaces and quotes arrive as two whole arguments", async () => {
+    const root = roots.make();
+    const fzf = new FakeFzf();
+    const support = supportIn(root, { selfCommand: ["/Applications/My Node/node", "/home/o'neil/radio dir/cli.js"] });
+    await new FzfPicker({ executable: "fzf", runner: fzf.run, preview: support }).select([item], "Radio> ", { preview: true });
+
+    const flag = fzf.command.find((part) => part.startsWith("--preview=")) as string;
+    const shellWords = spawnSync("sh", ["-c", `printf '%s\\n' ${flag.slice("--preview=".length).replace("{2}", "KEY")}`], {
+      encoding: "utf8",
+    });
+    expect(shellWords.stdout.split("\n").slice(0, 4)).toEqual([
+      "/Applications/My Node/node",
+      "/home/o'neil/radio dir/cli.js",
+      "__preview",
+      "KEY",
+    ]);
+  });
+});
+
+describe("the ticker that moves the marquee", () => {
+  class SpyPost {
+    calls: Array<{ socketPath: string; action: string }> = [];
+    post = async (socketPath: string, action: string): Promise<boolean> => {
+      this.calls.push({ socketPath, action });
+      return true;
+    };
+  }
+
+  test("while fzf runs it asks for a redraw many times a second", async () => {
+    const root = roots.make();
+    const spy = new SpyPost();
+    const fzf = new FakeFzf(150);
+
+    await new FzfPicker({ executable: "fzf", runner: fzf.run, preview: supportIn(root, { post: spy.post }) }).select([item], "Radio> ", {
+      preview: true,
+    });
+
+    expect(spy.calls.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(spy.calls.map((call) => call.action))).toEqual(new Set(["refresh-preview"]));
+    expect(new Set(spy.calls.map((call) => call.socketPath))).toEqual(new Set([`${fzf.socketDirectories[0]}${path.sep}fzf.sock`]));
+  });
+
+  test("it asks four times a second by default", async () => {
+    const root = roots.make();
+    const spy = new SpyPost();
+    const support = supportIn(root, { post: spy.post });
+    delete (support as { tickMs?: number }).tickMs;
+
+    await new FzfPicker({ executable: "fzf", runner: new FakeFzf(1100).run, preview: support }).select([item], "Radio> ", { preview: true });
+
+    expect(spy.calls.length).toBeGreaterThanOrEqual(3);
+    expect(spy.calls.length).toBeLessThanOrEqual(5);
+  });
+
+  const leavesNothingBehind = async (run: (picker: FzfPicker, spy: SpyPost) => Promise<unknown>): Promise<void> => {
+    const root = roots.make();
+    const support = supportIn(root);
+    const spy = new SpyPost();
+    support.post = spy.post;
+    const exitListeners = process.listenerCount("exit");
+    const termListeners = process.listenerCount("SIGTERM");
+    const hupListeners = process.listenerCount("SIGHUP");
+    const fzf = new FakeFzf(80);
+
+    await run(new FzfPicker({ executable: "fzf", runner: fzf.run, preview: support }), spy);
+
+    const callsWhenClosed = spy.calls.length;
+    await sleep(120);
+    // ISC-32: no timer still ticking, no socket directory left, no handler left on the process.
+    expect(spy.calls.length).toBe(callsWhenClosed);
+    expect(existsSync(fzf.socketDirectories[0] as string)).toBe(false);
+    expect(readdirSync(support.cacheDir)).toEqual([]);
+    expect(process.listenerCount("exit")).toBe(exitListeners);
+    expect(process.listenerCount("SIGTERM")).toBe(termListeners);
+    expect(process.listenerCount("SIGHUP")).toBe(hupListeners);
+  };
+
+  test("ISC-32: a normal choice stops the ticker and removes the socket", async () => {
+    await leavesNothingBehind((picker) => picker.select([item], "Radio> ", { preview: true }));
+  });
+
+  test("ISC-32: Esc (status 130) stops the ticker and removes the socket", async () => {
+    const root = roots.make();
+    const support = supportIn(root);
+    const spy = new SpyPost();
+    support.post = spy.post;
+    const fzf = new FakeFzf(60, { status: 130, signal: null, stdout: "", stderr: "" });
+
+    expect(await new FzfPicker({ executable: "fzf", runner: fzf.run, preview: support }).select([item], "Radio> ", { preview: true })).toBeNull();
+
+    const calls = spy.calls.length;
+    await sleep(80);
+    expect(spy.calls.length).toBe(calls);
+    expect(readdirSync(support.cacheDir)).toEqual([]);
+  });
+
+  test("ISC-32: no match (status 1) stops the ticker and removes the socket", async () => {
+    const root = roots.make();
+    const support = supportIn(root);
+    const spy = new SpyPost();
+    support.post = spy.post;
+    const fzf = new FakeFzf(40, { status: 1, signal: null, stdout: "", stderr: "" });
+
+    await new FzfPicker({ executable: "fzf", runner: fzf.run, preview: support }).select([item], "Radio> ", { preview: true });
+
+    const calls = spy.calls.length;
+    await sleep(60);
+    expect(spy.calls.length).toBe(calls);
+    expect(readdirSync(support.cacheDir)).toEqual([]);
+  });
+
+  test("ISC-32: an fzf that fails to start stops the ticker and removes the socket", async () => {
+    const root = roots.make();
+    const support = supportIn(root);
+    const spy = new SpyPost();
+    support.post = spy.post;
+    const runner: FzfRunner = async () => {
+      await sleep(40);
+      throw new Error("spawn fzf ENOENT");
+    };
+
+    await expect(new FzfPicker({ executable: "fzf", runner, preview: support }).select([item], "Radio> ", { preview: true })).rejects.toBeInstanceOf(
+      DependencyError,
+    );
+
+    const calls = spy.calls.length;
+    await sleep(60);
+    expect(spy.calls.length).toBe(calls);
+    expect(readdirSync(support.cacheDir)).toEqual([]);
+  });
+
+  test("ISC-32: a failing fzf (status 2) stops the ticker and removes the socket", async () => {
+    const root = roots.make();
+    const support = supportIn(root);
+    const spy = new SpyPost();
+    support.post = spy.post;
+    const fzf = new FakeFzf(40, { status: 2, signal: null, stdout: "", stderr: "bad option" });
+
+    await expect(new FzfPicker({ executable: "fzf", runner: fzf.run, preview: support }).select([item], "Radio> ", { preview: true })).rejects.toBeInstanceOf(
+      DependencyError,
+    );
+
+    const calls = spy.calls.length;
+    await sleep(60);
+    expect(spy.calls.length).toBe(calls);
+    expect(readdirSync(support.cacheDir)).toEqual([]);
+  });
+
+  test("ISC-32: leaving the menu for another action (the next menu opens a fresh socket) leaves one socket at a time", async () => {
+    const root = roots.make();
+    const support = supportIn(root);
+    const fzf = new FakeFzf(30);
+    const picker = new FzfPicker({ executable: "fzf", runner: fzf.run, preview: support });
+
+    await picker.select([item], "Radio> ", { preview: true });
+    expect(readdirSync(support.cacheDir)).toEqual([]);
+    await picker.select([item], "Radio> ", { preview: true });
+    expect(readdirSync(support.cacheDir)).toEqual([]);
+    expect(fzf.socketDirectories[0]).not.toBe(fzf.socketDirectories[1]);
+  });
+
+  test("the process exit handler removes the socket directory when the process is ended mid-menu", async () => {
+    const root = roots.make();
+    const support = supportIn(root);
+    let finish!: () => void;
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    const runner: FzfRunner = async () => {
+      await held;
+      return OK;
+    };
+    const exitListenersBefore = process.listeners("exit");
+    const selecting = new FzfPicker({ executable: "fzf", runner, preview: support }).select([item], "Radio> ", { preview: true });
+    await waitUntil(() => process.listenerCount("exit") > exitListenersBefore.length);
+    expect(readdirSync(support.cacheDir).length).toBe(1);
+
+    const added = process.listeners("exit").filter((listener) => !exitListenersBefore.includes(listener));
+    expect(added.length).toBe(1);
+    (added[0] as () => void)();
+
+    expect(readdirSync(support.cacheDir)).toEqual([]);
+    finish();
+    await selecting;
+  });
+
+  test("the still marker pauses the redraws while the pane has nothing to animate", async () => {
+    const root = roots.make();
+    const support = supportIn(root);
+    const spy = new SpyPost();
+    support.post = spy.post;
+    const runner: FzfRunner = async (command) => {
+      const listen = command.find((part) => part.startsWith("--listen=")) as string;
+      const marker = path.join(path.dirname(listen.slice("--listen=".length)), PANE_STILL_MARKER);
+      writeFileSync(marker, "");
+      await sleep(100);
+      return OK;
+    };
+
+    await new FzfPicker({ executable: "fzf", runner, preview: support }).select([item], "Radio> ", { preview: true });
+
+    expect(spy.calls).toEqual([]);
+  });
+});
+
+describe("the header after a right-click keeps the hint for the keys that are armed", () => {
+  const station = downloadedStation("Morrowind Lo-Fi", "abcdefghijk");
+
+  test("armed keys keep their hint, unarmed keys do not advertise one", () => {
+    expect(mainMenuHeader(playing(station), { accelerators: true })).toContain("ctrl-o pause or resume");
+    expect(mainMenuHeader(playing(station), { accelerators: false })).not.toContain("ctrl-o");
+    expect(mainMenuHeader(playing(station), { accelerators: false })).toContain("Now playing: Morrowind Lo-Fi");
+    // Unchanged default: the keys are armed exactly when something plays.
+    expect(mainMenuHeader(playing(station))).toContain("ctrl-o");
+    expect(mainMenuHeader(stoppedStatus())).not.toContain("ctrl-o");
+  });
+});
+
+describe("posting to a real unix socket server standing in for fzf", () => {
+  test("the ticker's request reaches the socket as POST refresh-preview", async () => {
+    const root = roots.make();
+    const bodies: Array<{ method: string | undefined; body: string }> = [];
+    let socketPath = "";
+    const runner: FzfRunner = async (command) => {
+      const listen = command.find((part) => part.startsWith("--listen=")) as string;
+      socketPath = listen.slice("--listen=".length);
+      const server = http.createServer((request, response) => {
+        let body = "";
+        request.setEncoding("utf8");
+        request.on("data", (chunk: string) => (body += chunk));
+        request.on("end", () => {
+          bodies.push({ method: request.method, body });
+          response.end();
+        });
+      });
+      await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+      await waitUntil(() => bodies.length >= 2, 3000, "two refresh posts");
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      return OK;
+    };
+    const support: PreviewSupport = { selfCommand: SELF, cacheDir: path.join(root, "cache"), tickMs: 10 };
+
+    await new FzfPicker({ executable: "fzf", runner, preview: support }).select([item], "Radio> ", { preview: true });
+
+    expect(bodies.slice(0, 2)).toEqual([
+      { method: "POST", body: "refresh-preview" },
+      { method: "POST", body: "refresh-preview" },
+    ]);
   });
 });

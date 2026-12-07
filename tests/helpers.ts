@@ -304,6 +304,7 @@ export class ScriptedPicker implements Picker {
   prompts: string[] = [];
   headers: Array<string | null | undefined> = [];
   expected: string[][] = [];
+  previews: boolean[] = [];
 
   constructor(private readonly selections: PickerStep[]) {}
 
@@ -313,6 +314,7 @@ export class ScriptedPicker implements Picker {
     this.prompts.push(prompt);
     this.headers.push(options.header);
     this.expected.push([...(options.expect ?? [])]);
+    this.previews.push(options.preview === true);
     const wanted = this.selections.shift();
     if (wanted === undefined) {
       throw new Error("ScriptedPicker ran out of selections; end every script with Quit or null");

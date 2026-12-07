@@ -131,3 +131,33 @@ describe("usage errors", () => {
     );
   });
 });
+
+describe("ISC-36: the hidden commands are not advertised anywhere", () => {
+  const surfaces: Array<[string, string[]]> = [
+    ["--help", ["--help"]],
+    ["-h", ["-h"]],
+    ["--agent-help", ["--agent-help"]],
+    ...COMMANDS.map((command): [string, string[]] => [`${command} --help`, [command, "--help"]]),
+  ];
+
+  test.each(surfaces)("%s names neither __preview nor __click", async (_label, argv) => {
+    const { code, stdout, stderr } = await run(argv);
+
+    expect(code).toBe(ExitCode.OK);
+    expect(`${stdout}${stderr}`).not.toMatch(/__preview|__click/);
+  });
+
+  test("the command list the parser knows has no hidden entry either", () => {
+    expect(COMMANDS.some((command) => command.startsWith("__"))).toBe(false);
+    expect(`${HUMAN_DESCRIPTION}${AGENT_HELP}`).not.toMatch(/__preview|__click/);
+  });
+
+  test("an unknown command's error does not list them as choices", async () => {
+    const { stderr } = await run(["nonsense"]);
+    expect(stderr).not.toMatch(/__preview|__click/);
+  });
+
+  test("a hidden command with no key still exits cleanly instead of falling to the usage error", async () => {
+    expect((await run(["__preview"])).code).toBe(ExitCode.OK);
+  });
+});

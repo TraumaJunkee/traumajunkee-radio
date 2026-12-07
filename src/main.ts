@@ -9,11 +9,13 @@ import {
 } from "./errors.js";
 import { AGENT_HELP } from "./help-text.js";
 import type { LineInput, Output } from "./io.js";
+import { runClickCommand } from "./click.js";
 import { statusToRecord, type PlaybackStatus } from "./models.js";
 import { AppPaths } from "./paths.js";
 import { FzfPicker, runAdd, runSession, selectStation, type Picker } from "./picker.js";
+import { runPreviewCommand } from "./preview.js";
 import { pythonJson } from "./python-json.js";
-import { SCHEMA_VERSION } from "./storage.js";
+import { operationLock, SCHEMA_VERSION } from "./storage.js";
 import { VERSION } from "./version.js";
 
 export interface MainOptions {
@@ -23,6 +25,8 @@ export interface MainOptions {
   stderr: Output;
   serviceFactory?: (paths: AppPaths) => RadioService;
   pickerFactory?: () => Picker;
+  /** The command that runs this CLI again, for fzf's info pane. Defaults to node plus the running script. */
+  selfCommand?: readonly string[] | null;
 }
 
 function printStatus(stdout: Output, status: PlaybackStatus): void {
@@ -165,9 +169,47 @@ async function runCommand(context: Context): Promise<number> {
   return runSession(service, getPicker(), { stdin, stdout, stderr });
 }
 
+/**
+ * The hidden commands the interactive menu's fzf runs on itself. They are not part of the
+ * public contract: absent from --help and --agent-help, and recognized only as the very
+ * first argument.
+ */
+async function runHiddenCommand(argv: readonly string[], options: MainOptions): Promise<number | null> {
+  const [name, ...rest] = argv;
+  const environ = options.environ ?? process.env;
+  if (name === "__preview") {
+    return runPreviewCommand(rest, environ, options.stdout);
+  }
+  if (name === "__click") {
+    const makeService = options.serviceFactory ?? ((paths: AppPaths) => new RadioService(paths));
+    const service = makeService(AppPaths.fromEnvironment(environ));
+    return runClickCommand(rest, {
+      environ,
+      service: {
+        listStations: () => service.listStations(),
+        statusUnderLock: () => operationLock(service.paths, () => service.status()),
+        play: (query, playOptions) => service.play(query, playOptions),
+        pause: () => service.pause(),
+        resume: () => service.resume(),
+      },
+    });
+  }
+  return null;
+}
+
+/** The default way fzf re-runs this program: the same node and the same script. */
+function defaultSelfCommand(): readonly string[] | null {
+  const script = process.argv[1];
+  return script ? [process.execPath, script] : null;
+}
+
 /** Runs one invocation of the CLI and returns its exit status. */
 export async function main(argv: readonly string[], options: MainOptions): Promise<number> {
   const { stdin, stdout, stderr } = options;
+  const hidden = await runHiddenCommand(argv, options);
+  if (hidden !== null) {
+    return hidden;
+  }
   const normalized = normalizeArgv(argv);
 
   if (normalized.includes("--agent-help")) {
@@ -188,7 +230,17 @@ export async function main(argv: readonly string[], options: MainOptions): Promi
   const args = parsed.args;
 
   const makeService = options.serviceFactory ?? ((paths: AppPaths) => new RadioService(paths));
-  const makePicker = options.pickerFactory ?? (() => new FzfPicker());
+  let activePaths: AppPaths | null = null;
+  const makePicker =
+    options.pickerFactory ??
+    ((): Picker => {
+      const selfCommand = options.selfCommand === undefined ? defaultSelfCommand() : options.selfCommand;
+      return new FzfPicker(
+        selfCommand !== null && activePaths !== null
+          ? { preview: { selfCommand, cacheDir: activePaths.cacheDir } }
+          : {},
+      );
+    });
   let selectedPicker: Picker | null = null;
   const getPicker = (): Picker => {
     selectedPicker ??= makePicker();
@@ -198,6 +250,7 @@ export async function main(argv: readonly string[], options: MainOptions): Promi
   let service: RadioService | null = null;
   try {
     const paths = AppPaths.fromEnvironment(options.environ ?? process.env);
+    activePaths = paths;
     service = makeService(paths);
     const interactive = !args.noInteractive && stdin.isTTY;
     return await runCommand({ args, service, options, interactive, getPicker });
