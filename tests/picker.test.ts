@@ -195,7 +195,7 @@ describe("FzfPickerTests", () => {
     service.playbackStatus = playing(station);
     const picker = new ScriptedPicker([{ key: PAUSE_KEY }, { key: RESTART_KEY }, { key: STOP_KEY }, "Quit"]);
     const stdout = new TextCollector();
-    // After stop the menu drops the accelerators, which the last menu shows.
+    // The main menu always arms the keys, so a right-click can start playback in it.
     const code = await runSession(service as unknown as RadioService, picker, {
       stdin: new StringInput(""),
       stdout,
@@ -209,7 +209,7 @@ describe("FzfPickerTests", () => {
       "stop",
     ]);
     expect(picker.expected[0]).toEqual(["ctrl-o", "ctrl-r", "ctrl-s"]);
-    expect(picker.expected[3]).toEqual([]);
+    expect(picker.expected[3]).toEqual([...PLAYBACK_KEYS]);
   });
 
   test("accelerator press reports the key alongside the row", async () => {
@@ -473,14 +473,21 @@ describe("SessionTests", () => {
     expect(stdout).toContain("Resumed: Morrowind Lo-Fi");
   });
 
-  test("accelerators are offered only while something plays", async () => {
+  test("the keys are armed even when nothing plays, so a right-click that starts playback can use them", async () => {
     const service = new FakeService([station]);
     const picker = new ScriptedPicker([{ key: STOP_KEY }, "Quit"]);
 
     const { stderr } = await run(service, picker);
 
-    expect(picker.expected[0]).toEqual([]);
+    expect(picker.expected[0]).toEqual([...PLAYBACK_KEYS]);
+    // Pressing one with nothing playing says so and returns to the menu.
     expect(stderr).toContain("Nothing is playing");
+    expect(picker.expected.length).toBe(2);
+  });
+
+  test("the header advertises the keys only while something plays", () => {
+    expect(mainMenuHeader(stoppedStatus())).not.toContain("ctrl-o");
+    expect(mainMenuHeader(playing(station))).toContain("ctrl-o");
   });
 
   test("stop accelerator stops and the menu drops playback controls", async () => {
@@ -1005,5 +1012,49 @@ describe("posting to a real unix socket server standing in for fzf", () => {
       { method: "POST", body: "refresh-preview" },
       { method: "POST", body: "refresh-preview" },
     ]);
+  });
+});
+
+describe("ISC-38..40: the rows can be reloaded under the cursor", () => {
+  test("fzf tracks the focused row by its key, so a reload leaves the cursor where it was", async () => {
+    const fzf = new FakeFzf();
+    await new FzfPicker({ executable: "fzf", runner: fzf.run, preview: supportIn(roots.make()) }).select([item], "Radio> ", { preview: true });
+
+    expect(fzf.command).toContain("--track");
+    // The key is the second tab-separated field of every row.
+    expect(fzf.command).toContain("--id-nth=2");
+    expect(fzf.command).toContain("--delimiter=\\t");
+  });
+
+  test("a menu without the pane does not track", async () => {
+    const fzf = new FakeFzf();
+    await new FzfPicker({ executable: "fzf", runner: fzf.run }).select([item], "Rename> ");
+
+    expect(fzf.command).not.toContain("--track");
+    expect(fzf.command.some((part) => part.startsWith("--id-nth"))).toBe(false);
+  });
+
+  test("a row that only exists after a reload can still be chosen", async () => {
+    const fzf = new FakeFzf(0, { ...OK, stdout: "action\tplayback\tPlayback controls: Morrowind Lo-Fi\n" });
+    const picker = new FzfPicker({ executable: "fzf", runner: fzf.run, preview: supportIn(roots.make()) });
+
+    const result = await picker.select([item], "Radio> ", { preview: true });
+
+    expect(result).toEqual({ item: pickerItem("action", "playback", "Playback controls: Morrowind Lo-Fi"), key: "" });
+  });
+
+  test("without a control socket nothing can reload, so an unknown row is still an error", async () => {
+    const fzf = new FakeFzf(0, { ...OK, stdout: "action\tplayback\tPlayback controls: X\n" });
+    const support = supportIn(roots.make(), { cacheDir: path.join(roots.make(), "x".repeat(120)) });
+
+    await expect(new FzfPicker({ executable: "fzf", runner: fzf.run, preview: support }).select([item], "Radio> ", { preview: true })).rejects.toBeInstanceOf(
+      DependencyError,
+    );
+  });
+
+  test("a menu that never had a pane rejects a row it did not list", async () => {
+    const fzf = new FakeFzf(0, { ...OK, stdout: "action\tplayback\tPlayback controls: X\n" });
+
+    await expect(new FzfPicker({ executable: "fzf", runner: fzf.run }).select([item], "Radio> ")).rejects.toBeInstanceOf(DependencyError);
   });
 });

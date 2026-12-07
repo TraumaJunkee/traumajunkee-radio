@@ -96,11 +96,17 @@ describe("a right-click on anything else does nothing", () => {
 describe("the hidden __click command", () => {
   const environ = { FZF_SOCK: "/tmp/does-not-matter/fzf.sock" };
 
-  const run = async (service: FakeClickService, args: string[], env: Record<string, string> = environ) => {
+  const run = async (
+    service: FakeClickService,
+    args: string[],
+    env: Record<string, string> = environ,
+    selfCommand?: readonly string[],
+  ) => {
     const posts: Array<{ socketPath: string; action: string }> = [];
     const code = await runClickCommand(args, {
       service,
       environ: env,
+      ...(selfCommand ? { selfCommand } : {}),
       post: async (socketPath, action) => {
         posts.push({ socketPath, action });
         return true;
@@ -203,5 +209,51 @@ describe("the hidden __click command", () => {
       },
     });
     expect(code).toBe(0);
+  });
+});
+
+describe("ISC-38: the click reloads the list rows", () => {
+  const environ = { FZF_SOCK: "/tmp/does-not-matter/fzf.sock" };
+  const SELF = ["/usr/local/bin/node", "/opt/o'neil/cli.js"];
+
+  const run = async (service: FakeClickService, args: string[], selfCommand: readonly string[] | null = SELF) => {
+    const posts: Array<{ socketPath: string; action: string }> = [];
+    const code = await runClickCommand(args, {
+      service,
+      environ,
+      ...(selfCommand ? { selfCommand } : {}),
+      post: async (socketPath, action) => {
+        posts.push({ socketPath, action });
+        return true;
+      },
+    });
+    return { code, posts };
+  };
+
+  test("after the header, a reload-sync of the hidden rows command, quoted for the shell", async () => {
+    const { posts } = await run(new FakeClickService(), ["station", "aaaaaaaaaaa"]);
+
+    expect(posts.map((post) => post.action.split(":")[0])).toEqual(["change-header", "reload-sync"]);
+    expect(posts[1]?.action).toBe("reload-sync:'/usr/local/bin/node' '/opt/o'\\''neil/cli.js' __rows");
+    expect(posts.every((post) => post.socketPath === environ.FZF_SOCK)).toBe(true);
+  });
+
+  test("the reload is sent after a failed action too, because the state may have changed", async () => {
+    const service = new FakeClickService();
+    service.failWith = new PlayerError("no");
+
+    const { code, posts } = await run(service, ["station", "aaaaaaaaaaa"]);
+
+    expect(code).toBe(1);
+    expect(posts.map((post) => post.action.split(":")[0])).toEqual(["change-header", "reload-sync"]);
+  });
+
+  test("a click that does nothing reloads nothing", async () => {
+    expect((await run(new FakeClickService(), ["action", "quit"])).posts).toEqual([]);
+  });
+
+  test("without a way to run this program again there is no reload", async () => {
+    const { posts } = await run(new FakeClickService(), ["station", "aaaaaaaaaaa"], null);
+    expect(posts.map((post) => post.action.split(":")[0])).toEqual(["change-header"]);
   });
 });

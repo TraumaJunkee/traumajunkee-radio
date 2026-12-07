@@ -10,6 +10,7 @@ import {
 import { AGENT_HELP } from "./help-text.js";
 import type { LineInput, Output } from "./io.js";
 import { runClickCommand } from "./click.js";
+import { runRowsCommand } from "./rows.js";
 import { statusToRecord, type PlaybackStatus } from "./models.js";
 import { AppPaths } from "./paths.js";
 import { FzfPicker, runAdd, runSession, selectStation, type Picker } from "./picker.js";
@@ -180,11 +181,23 @@ async function runHiddenCommand(argv: readonly string[], options: MainOptions): 
   if (name === "__preview") {
     return runPreviewCommand(rest, environ, options.stdout);
   }
+  if (name === "__rows") {
+    const makeService = options.serviceFactory ?? ((paths: AppPaths) => new RadioService(paths));
+    const service = makeService(AppPaths.fromEnvironment(environ));
+    return runRowsCommand(
+      {
+        listStations: () => service.listStations(),
+        statusUnderLock: () => operationLock(service.paths, () => service.status()),
+      },
+      options.stdout,
+    );
+  }
   if (name === "__click") {
     const makeService = options.serviceFactory ?? ((paths: AppPaths) => new RadioService(paths));
     const service = makeService(AppPaths.fromEnvironment(environ));
     return runClickCommand(rest, {
       environ,
+      selfCommand: options.selfCommand === undefined ? defaultSelfCommand() : options.selfCommand,
       service: {
         listStations: () => service.listStations(),
         statusUnderLock: () => operationLock(service.paths, () => service.status()),

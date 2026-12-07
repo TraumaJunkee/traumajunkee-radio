@@ -2,7 +2,7 @@ import { TraumajunkeeRadioError } from "./errors.js";
 import { postFzfAction, type ActionPoster } from "./fzf-control.js";
 import { sanitizeLine } from "./marquee.js";
 import type { PlaybackStatus, Station } from "./models.js";
-import { mainMenuHeader } from "./picker.js";
+import { mainMenuHeader, shellQuote } from "./picker.js";
 
 /** The slice of the radio service a right-click needs. */
 export interface ClickService {
@@ -45,6 +45,8 @@ export interface ClickDeps {
   service: ClickService;
   environ: Readonly<Record<string, string | undefined>>;
   post?: ActionPoster;
+  /** This program as an argument array. With it, the menu's rows are reloaded after a click. */
+  selfCommand?: readonly string[] | null;
 }
 
 /** One line of at most 200 characters, safe to show in the header. */
@@ -55,8 +57,8 @@ function headerError(error: unknown): string {
 
 /**
  * The hidden `__click [--accelerators] KIND KEY` command fzf starts on a right-click. It
- * does the action, then tells the running menu to redraw its header, using the control
- * socket fzf exports as FZF_SOCK. Every failure is swallowed into the header: this runs in
+ * does the action, then tells the running menu to redraw its header and reload its rows,
+ * using the control socket fzf exports as FZF_SOCK. Every failure is swallowed into the header: this runs in
  * the background with no terminal to print to.
  */
 export async function runClickCommand(args: readonly string[], deps: ClickDeps): Promise<number> {
@@ -86,10 +88,14 @@ export async function runClickCommand(args: readonly string[], deps: ClickDeps):
   try {
     const playback = await deps.service.statusUnderLock();
     const header = mainMenuHeader(playback, { accelerators });
+    const apiKey = deps.environ["FZF_API_KEY"];
     // change-header takes the rest of the body as its text, so a name with ) , or + in it is inert.
-    await post(socket, `change-header:${failure === null ? header : `${failure}\n${header}`}`, {
-      apiKey: deps.environ["FZF_API_KEY"],
-    });
+    await post(socket, `change-header:${failure === null ? header : `${failure}\n${header}`}`, { apiKey });
+    if (deps.selfCommand) {
+      // The rows are reloaded by fzf itself, from a fresh run of __rows. The menu was started
+      // with --track, so the cursor stays on its row, and a typed query survives a reload.
+      await post(socket, `reload-sync:${deps.selfCommand.map(shellQuote).join(" ")} __rows`, { apiKey });
+    }
   } catch {
     // The menu may already be closed. Nothing to update.
   }

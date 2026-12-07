@@ -174,6 +174,10 @@ export function previewFlags(support: PreviewSupport, socketPath: string | null,
   const self = support.selfCommand.map(shellQuote).join(" ");
   const clickFlags = accelerators ? "--accelerators " : "";
   const flags = [
+    // A right-click reloads the rows. --track keeps the cursor on the row it was on, wherever
+    // the reload moves it, and rows are identified by their second field, the key.
+    "--track",
+    "--id-nth=2",
     `--preview=${self} __preview {2}`,
     `--preview-window=${PREVIEW_WINDOW}`,
     `--bind=${PREVIEW_VISIBILITY_BINDING}`,
@@ -233,6 +237,7 @@ export class FzfPicker implements Picker {
       command.push(`--expect=${expected.join(",")}`);
     }
     const control = options.preview && this.preview !== null ? openControl(this.preview) : null;
+    const reloadable = control !== null && control.socketPath !== null;
     let completed: RunResult;
     try {
       if (control !== null && this.preview !== null) {
@@ -282,7 +287,12 @@ export class FzfPicker implements Picker {
     }
     const kind = row.slice(0, firstTab);
     const key = row.slice(firstTab + 1, secondTab);
-    const selected = choices.find((item) => item.kind === kind && item.key === key);
+    let selected = choices.find((item) => item.kind === kind && item.key === key);
+    if (selected === undefined && reloadable) {
+      // The rows were reloaded under fzf's feet after a right-click, so the choice may be a
+      // row this call never listed (the Playback controls row that a click made appear).
+      selected = pickerItem(kind, key, row.slice(secondTab + 1));
+    }
     if (selected === undefined) {
       throw new DependencyError("fzf returned an unknown station selection");
     }
@@ -566,7 +576,9 @@ export async function runSession(service: RadioService, picker: Picker, io: Sess
     const ordered = stationMenuOrder(stations, { nowPlayingId: playback.youtubeId });
     const result = await picker.select(mainMenuItems(ordered, playback), "Radio> ", {
       header: mainMenuHeader(playback),
-      expect: playback.state !== "stopped" ? PLAYBACK_KEYS : [],
+      // Always armed: a right-click can start playback in a menu opened with nothing playing,
+      // and fzf cannot change its --expect keys once it is running.
+      expect: PLAYBACK_KEYS,
       preview: true,
     });
     if (result === null) {

@@ -3,7 +3,7 @@ task: "Port traumajunkee-radio from Python to TypeScript for npm, macOS only"
 slug: 20261207-traumajunkee-radio-ts-port
 project: traumajunkee-radio
 phase: complete
-progress: 37/37
+progress: 40/40
 started: 2026-12-07T18:00:00Z
 updated: 2026-12-07T18:00:00Z
 absence_review: skipped — port of a working 0.2.0 with a fixed contract; anti-criteria come from Out of Scope
@@ -99,6 +99,9 @@ Why: Adam asked for mouseover-style enhancements inside the TUI (2026-12-07: "go
 - [x] ISC-34: Right-clicking a station that is not playing starts it while the menu stays open.
 - [x] ISC-35: Right-clicking the playing station toggles pause or resume while the menu stays open.
 - [x] ISC-36: Anti: the hidden preview command is absent from `--help` output.
+- [x] ISC-38: Within 1 second of a right-click, the list rows show the new playback state (the "Playback controls" row names the station now loaded).
+- [x] ISC-39: After that refresh the cursor stays on the row that was right-clicked.
+- [x] ISC-40: After that refresh any text typed in the search prompt is kept.
 
 ## Test Strategy
 
@@ -140,6 +143,9 @@ Why: Adam asked for mouseover-style enhancements inside the TUI (2026-12-07: "go
 | ISC-33 | bun-test | listen target is a socket path | no port | `bun test tests/picker.test.ts` | literal |  |  |
 | ISC-34 | manual | right-click plays | status playing | builder right-clicks in tmux via mouse escape sequence, capture under Verification | derived: real use |  |  |
 | ISC-35 | manual | right-click toggles | status paused then playing | same tmux run, capture under Verification | derived: real use |  |  |
+| ISC-38 | manual | rows refresh after right-click | new station named within 1s | builder right-clicks in real tmux, capture under Verification | derived: real use |  |  |
+| ISC-39 | manual | cursor kept | same row focused | same tmux run, capture under Verification | derived: real use |  |  |
+| ISC-40 | manual | query kept | prompt text unchanged | same tmux run with a typed query | derived: real use |  |  |
 | ISC-36 | bun-test | help has no preview command | absent | `bun test tests/help.test.ts` | literal |  |  |
 
 ## Harness
@@ -178,5 +184,11 @@ teardown: node dist/cli.js stop
 - ISC-34/35: real SGR right-click escape sequences sent to the pane: click on a non-playing station started it (status Playing, header "Now playing: Rick"); four further clicks alternated Paused, Playing, Paused, Playing, each held across 6 samples over 2.4s; right-click on "Add a station" changed nothing, menu stayed open.
 - ISC-32: after Esc, no `fzf-*` dir in the cache and no ticker node process left.
 - Learned: two mpv instances with `--input-media-keys=yes` at once make macOS pause one of them; this produced a false toggle failure while Adam's real player was running. Real use has one player; test runs must not overlap a live player.
-- Known gap, not a criterion yet: after a right-click the list rows (e.g. "Playback controls: <station>") keep the old station until the menu reopens; header and pane do refresh.
+- Known gap, now ISC-38..40 (Adam: "yeah fix the stale playback row too"): after a right-click the list rows (e.g. "Playback controls: <station>") keep the old station until the menu reopens; header and pane do refresh.
 - acceptance: pass 2026-12-07 builder run of the real menu (CLI tier); evidence above.
+- 2026-12-07 rows fix: 31 runnable rows rerun, exit 0; `bun test` 377 pass. Real fzf in tmux with a fake mpv (Adam's real mpv left alone):
+  - ISC-38: menu opened stopped; 1.0s after right-clicking "Bravo Jazz" the list read "Playback controls: Bravo Jazz", "Bravo Jazz", then the rest; a second click moved it to the newly clicked station.
+  - ISC-39: the pane (which follows the cursor) showed the clicked station after each reload.
+  - ISC-40: with "ra" typed, a right-click on "Charlie Radio" left the prompt at "Radio> ra" and the filtered list gained "Playback controls: Charlie Radio".
+  - ctrl-o in that menu (opened with nothing playing) paused the clicked station.
+- 2026-12-07: Accelerators are now always armed on the main menu, because fzf cannot add `--expect` keys while running; pressing one with nothing playing reopens the menu with "Nothing is playing." (0.2.0 ignored the key).
